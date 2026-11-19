@@ -55,6 +55,7 @@ import {
 } from '~/utils/gameStorage';
 import {Banner} from '~/components/AdBanner';
 import {useContentWidth} from '~/utils/safeLayout';
+import {trackWordWaveEnd} from '~/utils/analytics';
 
 const cheat = false;
 
@@ -497,6 +498,12 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       setBestScore(score);
     });
   }, []);
+
+  useEffect(() => {
+    if (runState === 'ended') {
+      trackWordWaveEnd();
+    }
+  }, [runState]);
 
   // When a run ends, commit a new personal best if it was beaten.
   useEffect(() => {

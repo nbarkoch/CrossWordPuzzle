@@ -1,6 +1,9 @@
-import React from 'react';
+import React, {useRef} from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {NavigationContainer} from '@react-navigation/native';
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 
 import Game from './Game';
 import GameOptions from './GameOptions';
@@ -11,6 +14,7 @@ import WordWave from './WordWave';
 import {CategorySelection, GameMode, GridSize} from '~/utils/types';
 import {StyleSheet, View} from 'react-native';
 import {useContentInsets} from '~/utils/safeLayout';
+import {trackScreen} from '~/utils/analytics';
 
 export type RootStackParamList = {
   MainMenu: undefined;
@@ -32,6 +36,18 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 export default function Navigation() {
   const insets = useContentInsets();
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const currentScreenRef = useRef<string | undefined>(undefined);
+
+  // Log a screen view whenever the visible screen changes.
+  const onScreenChange = () => {
+    const screenName = navigationRef.getCurrentRoute()?.name;
+    if (screenName && screenName !== currentScreenRef.current) {
+      currentScreenRef.current = screenName;
+      trackScreen(screenName);
+    }
+  };
+
   return (
     <View
       style={[
@@ -42,7 +58,10 @@ export default function Navigation() {
         },
       ]}>
       <View style={[styles.safeAreaContainer, {paddingTop: insets.top}]}>
-        <NavigationContainer>
+        <NavigationContainer
+          ref={navigationRef}
+          onReady={onScreenChange}
+          onStateChange={onScreenChange}>
           <Stack.Navigator
             screenOptions={{
               headerShown: false,

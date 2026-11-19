@@ -5,16 +5,21 @@
  * @format
  */
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {I18nManager, StyleSheet} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import AdBanner from '~/components/AdBanner';
 import Navigation from '~/screens/Navigation';
+import {initAnalytics} from '~/utils/analytics';
 
 function App(): React.ReactElement {
   I18nManager.allowRTL(false);
+
+  useEffect(() => {
+    initAnalytics();
+  }, []);
 
   return (
     <SafeAreaProvider>

@@ -1,6 +1,13 @@
 apply plugin: "com.android.application"
 apply plugin: "com.facebook.react"
 apply plugin: "org.jetbrains.kotlin.android"
+// Firebase (Analytics) reads its config from google-services.json. Until that
+// file is added the app still builds and runs, just without analytics.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+} else {
+    logger.warn("google-services.json not found in android/app: Firebase Analytics is disabled in this build.")
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
