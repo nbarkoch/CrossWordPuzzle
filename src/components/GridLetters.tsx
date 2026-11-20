@@ -12,8 +12,8 @@ import LoadingAnimation from './LoadingAnimation';
 import GridContent from './GridContent';
 import {Banner} from './AdBanner';
 import {CategorySelection, GameMode, GridSize, WordSequence} from '~/utils/types';
-import {GRID_DIMENSIONS} from '~/utils/blockCalcs';
-import {BLOCK_SIZES, GRID_FRAME_PADDING, GRID_TOP} from '~/utils/consts';
+import {GRID_SIZES} from '~/utils/blockCalcs';
+import {GRID_FRAME_PADDING, GRID_TOP} from '~/utils/consts';
 import {useContentInsets, useContentWidth} from '~/utils/safeLayout';
 import {WORDS_PANEL_HEIGHT} from './WordsStatusDisplay';
 import {
@@ -122,9 +122,9 @@ export default function GridLetters({
     setWordsPanelHeight(prev => (prev === next ? prev : next));
   }, []);
 
-  const preDimensions = GRID_DIMENSIONS[gridSize];
-  const layoutRows = gridData.gridRows || preDimensions.gridRows;
-  const layoutCols = gridData.gridCols || preDimensions.gridCols;
+  // Saved games keep the size they were created with.
+  const layoutRows = gridData.gridRows || GRID_SIZES[gridSize].rows;
+  const layoutCols = gridData.gridCols || GRID_SIZES[gridSize].cols;
   // Leave room for the decorative frame that sticks out GRID_FRAME_PADDING
   // around the cells, so its outer edge lines up with the progress bar below.
   const gridSideSpace = (GRID_OUTER_MARGIN + GRID_FRAME_PADDING) * 2;
@@ -138,15 +138,10 @@ export default function GridLetters({
     WORDS_PANEL_GAP -
     wordsPanelHeight -
     Banner.height;
-  const blockSize =
-    layoutRows > 0 && layoutCols > 0
-      ? Math.max(
-          1,
-          Math.floor(
-            Math.min(maxGridWidth / layoutCols, maxGridHeight / layoutRows),
-          ),
-        )
-      : BLOCK_SIZES[gridSize];
+  const blockSize = Math.max(
+    1,
+    Math.floor(Math.min(maxGridWidth / layoutCols, maxGridHeight / layoutRows)),
+  );
   const gridHorizontalPadding = (availableWidth - layoutCols * blockSize) / 2;
   const layoutGridData = {...gridData, gridHorizontalPadding};
   // The grid owns everything between the header and the words panel

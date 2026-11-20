@@ -1,4 +1,3 @@
-import {Platform} from 'react-native';
 import {CategorySelection} from './types';
 
 export const VALID_DIRECTIONS = [
@@ -57,40 +56,12 @@ export const CATEGORIES_ICONS: Record<CategorySelection, string> = {
   history: '📜',
 } as const;
 
-const GRID_HORIZONTAL = 10;
 const GRID_TOP = 80;
-const GRID_BOTTOM = 270;
 const GRID_FRAME_PADDING = 7;
 const INITIAL_DIRECTION = VALID_DIRECTIONS[0];
 
 export {
-  GRID_HORIZONTAL,
   GRID_TOP,
-  GRID_BOTTOM,
   GRID_FRAME_PADDING,
   INITIAL_DIRECTION,
-};
-
-const MIN_TAP_SIZE = Platform.select({
-  ios: 52,
-  android: 48,
-  default: 48,
-});
-
-const MID_TAP_SIZE = Platform.select({
-  ios: 60,
-  android: 52,
-  default: 52,
-});
-
-const MAX_TAP_SIZE = Platform.select({
-  ios: 70,
-  android: 60,
-  default: 60,
-});
-
-export const BLOCK_SIZES = {
-  large: MIN_TAP_SIZE,
-  medium: MID_TAP_SIZE,
-  small: MAX_TAP_SIZE,
 };

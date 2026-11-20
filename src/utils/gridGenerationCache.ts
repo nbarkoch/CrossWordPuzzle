@@ -1,4 +1,4 @@
-import {GRID_DIMENSIONS} from './blockCalcs';
+import {GRID_SIZES} from './blockCalcs';
 import {generateLetterGrid, getDateSeed} from './generate';
 import {CategorySelection, GameMode, GridSize} from './types';
 import {wordsDictionary} from '~/data/english';
@@ -69,8 +69,7 @@ const generateGrid = ({
   mode,
 }: GridGenerationRequest): GridGenerationResult => {
   try {
-    const {gridRows, gridCols, gridHorizontalPadding} =
-      GRID_DIMENSIONS[gridSize];
+    const {rows: gridRows, cols: gridCols} = GRID_SIZES[gridSize];
     const {grid, placedWords, normalizedPlacedWords} = generateLetterGrid(
       gridCols,
       gridRows,
@@ -92,7 +91,7 @@ const generateGrid = ({
         letterGrid: grid,
         placedWords,
         normalizedPlacedWords,
-        gridHorizontalPadding,
+        gridHorizontalPadding: 0, // set by GridLetters from the real space
       },
       error: null,
     };

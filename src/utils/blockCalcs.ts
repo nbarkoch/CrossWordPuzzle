@@ -1,54 +1,9 @@
-import {Dimensions, Platform} from 'react-native';
-import {Direction, Position, WordSequence} from './types';
-import {BLOCK_SIZES, GRID_BOTTOM, GRID_HORIZONTAL} from './consts';
-import {INITIAL_CONTENT_INSETS} from './safeLayout';
+import {Direction, GridSize, Position, WordSequence} from './types';
 
-// On iPad the native side zooms the app window (see SceneDelegate), so the
-// space the grid really has is the window, not the physical screen. Phones
-// and Android keep using the screen, as before.
-const GRID_SPACE = Dimensions.get(
-  Platform.OS === 'ios' && Platform.isPad ? 'window' : 'screen',
-);
-
-// Side safe-area insets (e.g. a camera pill on a side edge) are padded out by
-// Navigation, so the grid must fit in what's left between them.
-const SCREEN_WIDTH =
-  GRID_SPACE.width - INITIAL_CONTENT_INSETS.left - INITIAL_CONTENT_INSETS.right;
-const SCREEN_HEIGHT = GRID_SPACE.height;
-
-export {SCREEN_WIDTH, SCREEN_HEIGHT};
-
-const calculateGridConfig = (blockSize: number) => ({
-  rows: Math.floor((SCREEN_HEIGHT - GRID_BOTTOM) / blockSize),
-  cols: Math.floor((SCREEN_WIDTH - GRID_HORIZONTAL) / blockSize),
-  blockSize,
-});
-
-export const GRID_SIZES = {
-  large: calculateGridConfig(BLOCK_SIZES.large),
-  medium: calculateGridConfig(BLOCK_SIZES.medium),
-  small: calculateGridConfig(BLOCK_SIZES.small),
-};
-
-const preDimensions = (blockSize: number) => {
-  const gridRows = Math.floor((SCREEN_HEIGHT - GRID_BOTTOM) / blockSize);
-  const gridCols = Math.floor((SCREEN_WIDTH - GRID_HORIZONTAL) / blockSize);
-  const gridWidth = gridCols * blockSize;
-  const gridHeight = gridRows * blockSize;
-
-  return {
-    gridRows,
-    gridCols,
-    gridHorizontalPadding: (SCREEN_WIDTH - gridWidth) / 2,
-    width: gridWidth,
-    height: gridHeight,
-  };
-};
-
-export const GRID_DIMENSIONS = {
-  large: preDimensions(BLOCK_SIZES.large),
-  medium: preDimensions(BLOCK_SIZES.medium),
-  small: preDimensions(BLOCK_SIZES.small),
+export const GRID_SIZES: Record<GridSize, {cols: number; rows: number}> = {
+  small: {cols: 6, rows: 8},
+  medium: {cols: 7, rows: 10},
+  large: {cols: 8, rows: 12},
 };
 
 // Calculate angle between two positions in degrees (0-360)
