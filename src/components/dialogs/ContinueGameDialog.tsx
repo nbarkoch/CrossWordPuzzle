@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
   },
   buttonsContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     marginBottom: 15,
     marginHorizontal: 15,
     justifyContent: 'center',

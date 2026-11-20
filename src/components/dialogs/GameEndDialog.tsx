@@ -222,6 +222,8 @@ const styles = StyleSheet.create({
   },
   buttonsContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 15,
     paddingBottom: 15,
     paddingHorizontal: 15,

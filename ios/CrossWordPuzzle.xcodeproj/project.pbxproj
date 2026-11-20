@@ -10,6 +10,7 @@
 		00E356F31AD99517003FC87E /* CrossWordPuzzleTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 00E356F21AD99517003FC87E /* CrossWordPuzzleTests.m */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		13B07FC11A68108700A75B9A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B07FB71A68108700A75B9A /* AppDelegate.swift */; };
+		B1A2C3D4E5F6071829304A5B /* TabletZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */; };
 		6079E5418E6E26901C56180A /* Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED87A23F7CBB8A59B1865A88 /* Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework */; };
 		6DCB7DA0A2CF8E3F2443DA85 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F3F63F8F7E6705CD05C0E433 /* PrivacyInfo.xcprivacy */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
@@ -35,6 +36,7 @@
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = CrossWordPuzzle/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = CrossWordPuzzle/Info.plist; sourceTree = "<group>"; };
 		13B07FB71A68108700A75B9A /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = CrossWordPuzzle/AppDelegate.swift; sourceTree = "<group>"; };
+		B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = TabletZoom.swift; path = CrossWordPuzzle/TabletZoom.swift; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-CrossWordPuzzle.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle.debug.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle/Pods-CrossWordPuzzle.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-CrossWordPuzzle.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle.release.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle/Pods-CrossWordPuzzle.release.xcconfig"; sourceTree = "<group>"; };
 		5B7EB9410499542E8C5724F5 /* Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle-CrossWordPuzzleTests/Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig"; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				13B07FB71A68108700A75B9A /* AppDelegate.swift */,
+				B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
@@ -444,6 +447,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				13B07FC11A68108700A75B9A /* AppDelegate.swift in Sources */,
+				B1A2C3D4E5F6071829304A5B /* TabletZoom.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -533,6 +537,7 @@
 				PRODUCT_NAME = CrossWordPuzzle;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Debug;
@@ -559,6 +564,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.crosswordpuzzle;
 				PRODUCT_NAME = CrossWordPuzzle;
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;

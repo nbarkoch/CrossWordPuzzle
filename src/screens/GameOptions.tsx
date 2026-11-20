@@ -1,12 +1,6 @@
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import React, {useEffect, useState} from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, Pressable} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {RootStackParamList} from './Navigation';
 import {GRID_SIZES} from '~/utils/blockCalcs';
@@ -347,6 +341,7 @@ const styles = StyleSheet.create({
     color: '#4B2491',
     letterSpacing: 1,
     textTransform: 'uppercase',
+    textAlign: 'center',
   },
   scrollView: {
     flex: 1,

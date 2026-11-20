@@ -73,11 +73,22 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     self.window = window
     appDelegate.window = window
 
+    TabletZoom.apply(to: window, in: windowScene)  // before React Native lays out
+
     factory.startReactNative(
       withModuleName: "CrossWordPuzzle",
       in: window,
       launchOptions: nil
     )
+  }
+
+  func windowScene(
+    _ windowScene: UIWindowScene,
+    didUpdate previousCoordinateSpace: UICoordinateSpace,
+    interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+    traitCollection previousTraitCollection: UITraitCollection
+  ) {
+    if let window { TabletZoom.apply(to: window, in: windowScene) }
   }
 }
 
