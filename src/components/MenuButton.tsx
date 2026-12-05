@@ -9,6 +9,25 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {ArrowRight} from './decorations/arrows';
+import {CheckMark} from './decorations/check';
+
+// Solid colours per state instead of opacity: Android applies opacity to
+// every layer (gradients, borders, shadows) separately, which looks muddy.
+const ACTIVE = {
+  frame: '#E2CDF8',
+  card: ['#FDFBFE', '#EEDCFD'],
+  badge: '#E6D3FA',
+  tag: '#461d89aa',
+};
+
+const DONE = {
+  frame: '#e1e0ea',
+  card: ['#FDFBFE', '#eaedf5'],
+  badge: '#E4F4EA',
+  tag: '#6bad86',
+};
+
+const CHECK_COLOR = '#6da584';
 
 type MenuButtonProps = {
   onPress: () => void;
@@ -27,22 +46,22 @@ function MenuButton({
   subtitle,
   image,
 }: MenuButtonProps) {
+  const palette = disabled ? DONE : ACTIVE;
   return (
     <Pressable
       style={({pressed}) => [
         styles.outerBorder,
         {
-          opacity: disabled ? 0.5 : pressed ? 0.9 : 1,
+          opacity: pressed ? 0.9 : 1,
           transform: [{scale: pressed ? 0.97 : 1}],
         },
       ]}
+      disabled={disabled}
       onPress={onPress}>
-      <View style={styles.frame}>
+      <View style={[styles.frame, {backgroundColor: palette.frame}]}>
         <View style={styles.card}>
           <View style={styles.cardClip}>
-            <LinearGradient
-              style={styles.cardGradient}
-              colors={['#FDFBFE', '#EEDCFD']}>
+            <LinearGradient style={styles.cardGradient} colors={palette.card}>
               <View style={styles.iconRingS}>
                 <View style={styles.iconRingW}>
                   <LinearGradient
@@ -74,12 +93,21 @@ function MenuButton({
                 </Text>
               </View>
               <View style={styles.arrowColumn}>
-                <View style={styles.arrowCircle}>
-                  <ArrowRight size={25} stroke="#5322AD" />
+                <View
+                  style={[
+                    styles.arrowCircle,
+                    {backgroundColor: palette.badge},
+                    disabled && styles.doneCircle,
+                  ]}>
+                  {disabled ? (
+                    <CheckMark size={26} stroke={CHECK_COLOR} />
+                  ) : (
+                    <ArrowRight size={25} stroke="#5322AD" />
+                  )}
                 </View>
               </View>
               {tag && (
-                <View style={styles.tag}>
+                <View style={[styles.tag, {backgroundColor: palette.tag}]}>
                   <Text style={styles.tagText}>{tag}</Text>
                 </View>
               )}
@@ -99,7 +127,6 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   frame: {
-    backgroundColor: '#E2CDF8',
     borderRadius: 22,
     overflow: 'hidden',
     padding: 4,
@@ -186,7 +213,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   arrowCircle: {
-    backgroundColor: '#E6D3FA',
     borderRadius: 30,
     width: 40,
     height: 40,
@@ -198,11 +224,14 @@ const styles = StyleSheet.create({
     shadowRadius: 1,
     elevation: 2,
   },
+  doneCircle: {
+    shadowColor: CHECK_COLOR,
+    shadowOpacity: 0.25,
+  },
   tag: {
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: '#461d89aa',
     borderRadius: 20,
     paddingVertical: 3,
     paddingHorizontal: 8,

@@ -173,6 +173,7 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: 'center',
     paddingTop: 60,
+    paddingHorizontal: 20,
   },
   starburstContainer: {
     alignItems: 'center',
