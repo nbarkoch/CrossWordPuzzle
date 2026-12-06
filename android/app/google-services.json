@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:17968200559:android:7df7a85db179b8e4bb469a",
+        "mobilesdk_app_id": "1:17968200559:android:1d5d50bb7490b2fdbb469a",
         "android_client_info": {
-          "package_name": "com.crosswordpuzzle"
+          "package_name": "com.crosswordmega.wordwave"
         }
       },
       "oauth_client": [],

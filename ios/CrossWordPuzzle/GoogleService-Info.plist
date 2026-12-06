@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.crosswordpuzzle</string>
+	<string>com.crosswordmega.wordwave</string>
 	<key>PROJECT_ID</key>
 	<string>word-wave-77890</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:17968200559:ios:db825230a00afd59bb469a</string>
+	<string>1:17968200559:ios:7d785eb41717a1dabb469a</string>
 </dict>
 </plist>
