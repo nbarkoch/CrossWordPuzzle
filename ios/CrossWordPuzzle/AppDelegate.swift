@@ -27,6 +27,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     RCTI18nUtil.sharedInstance().allowRTL(false)
     RCTI18nUtil.sharedInstance().forceRTL(false)
 
+    hideRNScrollEdgeEffects()
+
     let delegate = ReactNativeDelegate()
     let factory = RCTReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -51,6 +53,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     configuration.delegateClass = SceneDelegate.self
     return configuration
   }
+}
+
+// iOS 26+ scroll edge effect blurs the top of RN scroll views until scrolled; RN core is prebuilt, so hide it here.
+private func hideRNScrollEdgeEffects() {
+  guard #available(iOS 26.0, *),
+        let cls = NSClassFromString("RCTEnhancedScrollView"),
+        let superImp = class_getMethodImplementation(UIScrollView.self, #selector(UIView.didMoveToWindow)) else { return }
+  typealias DidMoveToWindow = @convention(c) (UIScrollView, Selector) -> Void
+  let callSuper = unsafeBitCast(superImp, to: DidMoveToWindow.self)
+  let block: @convention(block) (UIScrollView) -> Void = { scrollView in
+    callSuper(scrollView, #selector(UIView.didMoveToWindow))
+    scrollView.topEdgeEffect.isHidden = true
+    scrollView.bottomEdgeEffect.isHidden = true
+    scrollView.leftEdgeEffect.isHidden = true
+    scrollView.rightEdgeEffect.isHidden = true
+  }
+  class_addMethod(cls, #selector(UIView.didMoveToWindow), imp_implementationWithBlock(block), "v@:")
 }
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
