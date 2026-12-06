@@ -87,7 +87,7 @@ android {
 
     namespace "com.crosswordpuzzle"
     defaultConfig {
-        applicationId "com.crosswordpuzzle"
+        applicationId "com.crosswordmega.wordwave"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

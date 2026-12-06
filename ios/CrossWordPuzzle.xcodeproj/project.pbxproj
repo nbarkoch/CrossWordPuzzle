@@ -533,7 +533,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.crosswordpuzzle;
+				PRODUCT_BUNDLE_IDENTIFIER = com.crosswordmega.wordwave;
 				PRODUCT_NAME = CrossWordPuzzle;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -561,7 +561,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.crosswordpuzzle;
+				PRODUCT_BUNDLE_IDENTIFIER = com.crosswordmega.wordwave;
 				PRODUCT_NAME = CrossWordPuzzle;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
