@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Vibration} from 'react-native';
+import ReactNativeHapticFeedback, {
+  HapticFeedbackTypes,
+} from 'react-native-haptic-feedback';
 import {create} from 'zustand';
 
 import {PlaySoundOptions, playSound, SfxHandle} from '~/utils/soundShim';
@@ -51,11 +53,27 @@ export const playOnce = (
   return playSound(source, options);
 };
 
-// Gated by the vibration setting. iOS ignores the pattern's durations and
-// plays its standard buzz; Android follows the pattern.
-export const vibrate = (pattern: number[]) => {
+// Haptics with the same library and options as Wordle: the Taptic Engine on
+// iOS (RN's Vibration ignores durations there and always plays the full
+// buzz), and the matching system effects on Android. Gated by the setting.
+const HAPTIC_OPTIONS = {
+  enableVibrateFallback: false,
+  ignoreAndroidSystemSettings: false,
+};
+
+const haptic = (type: HapticFeedbackTypes) => {
   if (!useSettingsStore.getState().isVibrationEnabled) {
     return;
   }
-  Vibration.vibrate(pattern);
+  ReactNativeHapticFeedback.trigger(type, HAPTIC_OPTIONS);
 };
+
+// A quick tick, for small confirmations like turning vibration on.
+export const vibrateTick = () => haptic(HapticFeedbackTypes.effectTick);
+
+// A rewarding pulse when a word is found.
+export const vibrateConfirm = () => haptic(HapticFeedbackTypes.confirm);
+
+// A solid click when time runs out.
+export const vibrateHeavyClick = () =>
+  haptic(HapticFeedbackTypes.effectHeavyClick);

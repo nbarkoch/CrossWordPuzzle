@@ -69,7 +69,11 @@ import {
 import {Banner} from '~/components/AdBanner';
 import {useContentWidth} from '~/utils/safeLayout';
 import {trackWordWaveEnd} from '~/utils/analytics';
-import {playOnce, vibrate} from '~/store/settingsStore';
+import {
+  playOnce,
+  vibrateConfirm,
+  vibrateHeavyClick,
+} from '~/store/settingsStore';
 import SettingsDialog from '~/components/dialogs/SettingsDialog';
 import {
   BUBBLE_GOOD_SOUND,
@@ -603,7 +607,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       trackWordWaveEnd();
       // The run-complete dialog opens with the time's up sound.
       playOnce(TIMES_UP_SOUND);
-      vibrate([0, 60, 80, 60]);
+      vibrateHeavyClick();
     }
   }, [runState]);
 
@@ -812,7 +816,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setIsResolving(true);
     playOnce(BUBBLE_GOOD_SOUND, {rate: getComboRate(waveComboRef.current)});
     waveComboRef.current += 1;
-    vibrate([0, 25]);
+    vibrateConfirm();
 
     // Fire a staggered reveal burst over each letter, in word order. These play
     // on an independent overlay layer, so the board can refill right away

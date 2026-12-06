@@ -11,7 +11,11 @@ import Animated, {
 
 import {SoundIcon, VibrationIcon} from '~/components/decorations/settingsIcons';
 import {BUBBLE_GOOD_SOUND} from '~/sounds';
-import {playOnce, useSettingsStore, vibrate} from '~/store/settingsStore';
+import {
+  playOnce,
+  useSettingsStore,
+  vibrateTick,
+} from '~/store/settingsStore';
 
 /*
  * Sound and vibration toggles, in the same look as the Word Wave scoreboard:
@@ -113,7 +117,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({visible, onClose}) => {
     const next = !isVibrationEnabled;
     setIsVibrationEnabled(next);
     if (next) {
-      vibrate([0, 30]);
+      vibrateTick();
     }
   };
 
