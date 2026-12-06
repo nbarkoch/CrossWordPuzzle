@@ -194,9 +194,9 @@ const WordWaveWater: React.FC<WordWaveWaterProps> = ({
           start={vec(0, gradientTop)}
           end={vec(0, gradientBottom)}
           colors={[
-            '#8ee7ffa4',
-            '#4aa8ecd0',
-            '#305fc4e3',
+            '#8ee7ffdc',
+            '#4aa8ecf0',
+            '#305fc4fa',
             '#283ba6',
             DEEP_COLOR,
           ]}

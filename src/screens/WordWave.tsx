@@ -417,7 +417,9 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   const [, setSpawnVersion] = useState(0);
   const {height} = useWindowDimensions();
   const width = useContentWidth();
-  const boardSize = Math.min(width - 20, height * 0.52, 440);
+  // 44 = 22pt each side, so the frame (7pt outside the tiles) clears the
+  // screen edge and sits inside the scoreboard's width.
+  const boardSize = Math.min(width - 44, height * 0.52, 440);
   const cellSize = boardSize / WORD_WAVE_SIZE;
   // The sunk rows hang below the board without taking layout space, so the
   // words panel stays where it is; the water and the panel sit over them.
