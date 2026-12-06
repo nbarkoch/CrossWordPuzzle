@@ -32,6 +32,10 @@ import NavigationBar from '~/components/NavigationBar';
 import LoadingAnimation from '~/components/LoadingAnimation';
 import WordWaveSelectionLine from '~/components/WordWaveSelectionLine';
 import WordWaveWater from '~/components/WordWaveWater';
+import WordWaveCountdown, {
+  WORD_WAVE_COUNTDOWN_EXITING,
+  WORD_WAVE_COUNTDOWN_STEPS,
+} from '~/components/WordWaveCountdown';
 import WordWaveRevealBurst, {
   RevealBurstItem,
 } from '~/components/WordWaveRevealBurst';
@@ -115,7 +119,6 @@ const TILE_SPAWN_STACK_DELAY_MS = 42;
 const TILE_REMOVE_STAGGER_MS = 20;
 const WORD_WAVE_DROP_INPUT_GRACE_MS = 120;
 const WORD_WAVE_PENDING_DROP_PENALTY = 2;
-const READY_STEPS = ['Ready', 'Set', 'Go!'];
 const SUNK_TILE_EXITING = FadeOut.duration(400);
 const BOARD_LIFT = 14;
 
@@ -379,13 +382,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   const handleBoardLayout = useCallback((event: LayoutChangeEvent) => {
     setBoardY(event.nativeEvent.layout.y);
   }, []);
-  const readyScale = useSharedValue(0.82);
-  const readyOpacity = useSharedValue(0);
-  const readyAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: readyOpacity.value,
-    transform: [{scale: readyScale.value}],
-  }));
-
   // Building a board runs the scoring search dozens of times, which blocks the
   // JS thread long enough to make the screen feel frozen if it happens during
   // the navigation transition. Defer it until interactions settle and show a
@@ -505,24 +501,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       }),
     [foundWords],
   );
-
-  useEffect(() => {
-    // Wait for the board to finish loading, otherwise the very first "Ready"
-    // spring runs while the overlay is still hidden behind the loading spinner
-    // and lands at its end scale — so it would just pop in instead of springing.
-    if (runState !== 'ready' || isBoardLoading) {
-      readyOpacity.value = withTiming(0, {duration: 120});
-      return;
-    }
-
-    readyScale.value = 0.82;
-    readyOpacity.value = 1;
-    readyScale.value = withSpring(1.18, {
-      mass: 0.35,
-      damping: 8,
-      stiffness: 110,
-    });
-  }, [readyOpacity, readyScale, readyStepIndex, runState, isBoardLoading]);
 
   const endRun = useCallback(() => {
     runStateRef.current = 'ended';
@@ -681,7 +659,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
     const readyTimer = setInterval(() => {
       setReadyStepIndex(index => {
-        if (index >= READY_STEPS.length - 1) {
+        if (index >= WORD_WAVE_COUNTDOWN_STEPS - 1) {
           clearInterval(readyTimer);
           runStateRef.current = 'playing';
           setRunState('playing');
@@ -1053,11 +1031,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
             width={contentLayout.width}
             depth={contentLayout.height - waterSurfaceY}
             cellSize={cellSize}
-            // The board is centred in the content area.
-            boardLeft={(contentLayout.width - boardSize) / 2}
-            boardWidth={boardSize}
-            // Each new wave means a row just sank into the water.
-            splashKey={currentWave}
           />
         )}
 
@@ -1114,10 +1087,11 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               exiting={FadeOut}
               style={styles.readyOverlay}
             />
-            <Animated.View style={[styles.readyGrid, readyAnimatedStyle]}>
-              <Text style={styles.readyText}>
-                {READY_STEPS[readyStepIndex]}
-              </Text>
+            <Animated.View
+              pointerEvents="none"
+              exiting={WORD_WAVE_COUNTDOWN_EXITING}
+              style={styles.readyGrid}>
+              <WordWaveCountdown stepIndex={readyStepIndex} />
             </Animated.View>
           </>
         )}
@@ -1467,16 +1441,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 10,
     bottom: 100 + Banner.height,
-  },
-  readyText: {
-    color: '#FFFFFF',
-    fontSize: 48,
-    fontWeight: '900',
-    textShadowColor: 'rgba(58,30,116,0.55)',
-    textShadowOffset: {width: 0, height: 4},
-    textShadowRadius: 10,
-    overflow: 'visible',
-    padding: 10,
   },
   summaryBackdrop: {
     flex: 1,
