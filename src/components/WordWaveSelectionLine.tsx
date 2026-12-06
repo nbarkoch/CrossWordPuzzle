@@ -21,8 +21,8 @@ const IN_SPRING = {mass: 0.3, damping: 16, stiffness: 220};
 const OUT_SPRING = {mass: 0.25, damping: 18, stiffness: 240};
 
 // Soft violet while forming, green once the word is valid.
-const ACTIVE_COLOR = 'rgba(139,92,246,0.32)';
-const VALID_COLOR = 'rgba(34,197,94,0.34)';
+const ACTIVE_COLOR = '#8b5cf652';
+const VALID_COLOR = '#ffd90052';
 
 const WordWaveSelectionLine: React.FC<WordWaveSelectionLineProps> = ({
   selection,
