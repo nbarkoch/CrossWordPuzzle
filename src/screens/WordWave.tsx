@@ -69,6 +69,16 @@ import {
 import {Banner} from '~/components/AdBanner';
 import {useContentWidth} from '~/utils/safeLayout';
 import {trackWordWaveEnd} from '~/utils/analytics';
+import {playOnce, vibrate} from '~/store/settingsStore';
+import SettingsDialog from '~/components/dialogs/SettingsDialog';
+import {
+  BUBBLE_GOOD_SOUND,
+  BUBBLE_MISS_SOUND,
+  GO_SOUND,
+  READY_SOUND,
+  SET_SOUND,
+  TIMES_UP_SOUND,
+} from '~/sounds';
 
 const cheat = false;
 
@@ -134,6 +144,18 @@ const BACKDROP_COLORS = [
   '#2C2C98',
 ];
 const BACKDROP_LOCATIONS = [0, 0.1, 0.42, 0.68, 1];
+// Time per countdown step. Longer than the longest voice line ("Set", ~0.73s)
+// so each word finishes with a short beat before the next one starts.
+const COUNTDOWN_STEP_MS = 850;
+// Combo chime: each extra word in the same wave plays the success bubble one
+// note higher, climbing a major scale (do-re-mi-fa-sol). It rises at most 4
+// times; later words stay on the top note. Resets when a new wave arrives.
+const COMBO_SEMITONES = [0, 2, 4, 5, 7];
+const getComboRate = (wordsThisWave: number) =>
+  2 **
+  (COMBO_SEMITONES[Math.min(wordsThisWave, COMBO_SEMITONES.length - 1)] / 12);
+// One voice line per countdown step: Ready, Set, Go!
+const COUNTDOWN_SOUNDS = [READY_SOUND, SET_SOUND, GO_SOUND];
 const SUNK_TILE_EXITING = FadeOut.duration(400);
 const BOARD_LIFT = 14;
 
@@ -360,7 +382,12 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   const [pendingRowDrop, setPendingRowDrop] = useState(false);
   const runStateRef = useRef<WordWaveRunState>('ready');
   const currentWaveRef = useRef(1);
+  // Words found so far in the current wave; drives the combo chime's pitch.
+  const waveComboRef = useRef(0);
   const isResolvingRef = useRef(false);
+  // The drop timer holds while the settings dialog is open.
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const isSettingsOpenRef = useRef(false);
   const isDraggingRef = useRef(false);
   const pendingRowDropRef = useRef(false);
   const dropSecondsLeftRef = useRef(WORD_WAVE_ROW_DROP_SECONDS);
@@ -532,6 +559,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   const resetRun = useCallback(() => {
     runStateRef.current = 'ready';
     currentWaveRef.current = 1;
+    waveComboRef.current = 0;
     pendingRowDropRef.current = false;
     isDraggingRef.current = false;
     isResolvingRef.current = false;
@@ -573,8 +601,23 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   useEffect(() => {
     if (runState === 'ended') {
       trackWordWaveEnd();
+      // The run-complete dialog opens with the time's up sound.
+      playOnce(TIMES_UP_SOUND);
+      vibrate([0, 60, 80, 60]);
     }
   }, [runState]);
+
+  // Voice each countdown step as it appears. Waits for the board, the same as
+  // the countdown itself, so "Ready" isn't heard behind the loading spinner.
+  useEffect(() => {
+    if (runState !== 'ready' || isBoardLoading) {
+      return;
+    }
+    const sound = COUNTDOWN_SOUNDS[readyStepIndex];
+    if (sound) {
+      playOnce(sound);
+    }
+  }, [readyStepIndex, runState, isBoardLoading]);
 
   // When a run ends, commit a new personal best if it was beaten.
   useEffect(() => {
@@ -625,6 +668,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       ];
     });
     currentWaveRef.current += 1;
+    waveComboRef.current = 0;
     setCurrentWave(currentWaveRef.current);
   }, [endRun]);
 
@@ -685,7 +729,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
         return index + 1;
       });
-    }, 700);
+    }, COUNTDOWN_STEP_MS);
 
     return () => {
       clearInterval(readyTimer);
@@ -694,7 +738,11 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (runStateRef.current !== 'playing' || isResolvingRef.current) {
+      if (
+        runStateRef.current !== 'playing' ||
+        isResolvingRef.current ||
+        isSettingsOpenRef.current
+      ) {
         return;
       }
 
@@ -762,6 +810,9 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
     isResolvingRef.current = true;
     setIsResolving(true);
+    playOnce(BUBBLE_GOOD_SOUND, {rate: getComboRate(waveComboRef.current)});
+    waveComboRef.current += 1;
+    vibrate([0, 25]);
 
     // Fire a staggered reveal burst over each letter, in word order. These play
     // on an independent overlay layer, so the board can refill right away
@@ -881,6 +932,11 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     if (move && !isResolving && !usedWords.has(move.word)) {
       resolveWordSelection();
     } else {
+      // Letting go of a real drag that isn't an acceptable word. A plain tap
+      // (a single letter) stays silent.
+      if (selectionRef.current.length > 1) {
+        playOnce(BUBBLE_MISS_SOUND);
+      }
       startPositionRef.current = null;
       selectionRef.current = [];
       setSelection([]);
@@ -926,6 +982,15 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setHintIndex(index => index + 1);
   };
 
+  const openSettings = useCallback(() => {
+    isSettingsOpenRef.current = true;
+    setIsSettingsOpen(true);
+  }, []);
+  const closeSettings = useCallback(() => {
+    isSettingsOpenRef.current = false;
+    setIsSettingsOpen(false);
+  }, []);
+
   const hasWord = selectedWord.length > 0;
   // A move that forms an already-used word is not acceptable — treat it as
   // invalid so the selection line reflects it and release rejects it.
@@ -935,7 +1000,11 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
   return (
     <View style={styles.container}>
-      <NavigationBar title="Word Wave" onBack={() => navigation.goBack()} />
+      <NavigationBar
+        title="Word Wave"
+        onBack={() => navigation.goBack()}
+        onSettings={openSettings}
+      />
       <LinearGradient
         // Deep indigo-violet throughout: darkest behind the scoreboard,
         // a touch brighter around the board, cooling to blue under the water.
@@ -1202,6 +1271,8 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
           </Animated.View>
         </View>
       </Modal>
+
+      <SettingsDialog visible={isSettingsOpen} onClose={closeSettings} />
     </View>
   );
 };
@@ -1344,9 +1415,9 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     flex: 1,
     minHeight: 96,
-    marginTop: 12 + BOARD_LIFT,
-    marginBottom: Banner.height - 5,
     padding: 12,
+    borderBottomWidth: 1,
+    borderColor: 'white',
   },
   wordsHeader: {
     flexDirection: 'row',

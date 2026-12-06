@@ -13,12 +13,18 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import AdBanner from '~/components/AdBanner';
 import Navigation from '~/screens/Navigation';
 import {initAnalytics} from '~/utils/analytics';
+import {preloadAllSounds} from '~/sounds';
+import {useAppLevelAudioMute} from '~/hooks/useAppLevelAudioMute';
 
 function App(): React.ReactElement {
   I18nManager.allowRTL(false);
 
+  useAppLevelAudioMute();
+
   useEffect(() => {
     initAnalytics();
+    // Warm the SFX buffer cache so the first play has no decode latency.
+    preloadAllSounds();
   }, []);
 
   return (

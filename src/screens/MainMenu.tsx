@@ -11,6 +11,8 @@ import {prepareGrid} from '~/utils/gridGenerationCache';
 import {getDateSeed} from '~/utils/generate';
 import {loadSavedGame, SavedGame} from '~/utils/gameStorage';
 import ContinueGameDialog from '~/components/dialogs/ContinueGameDialog';
+import SettingsDialog from '~/components/dialogs/SettingsDialog';
+import SettingsButton from '~/components/SettingsButton';
 
 import SmallStar from '~/components/decorations/star';
 import MenuButton from '~/components/MenuButton';
@@ -25,6 +27,7 @@ const MainMenu: React.FC<MainMenuProps> = ({navigation}) => {
   const [dailyDone, setDailyDone] = useState(false);
   const [dailyResumable, setDailyResumable] = useState(false);
   const [showContinueDialog, setShowContinueDialog] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     prepareGrid({category: 'general', gridSize: 'medium', mode: 'daily'});
@@ -177,6 +180,16 @@ const MainMenu: React.FC<MainMenuProps> = ({navigation}) => {
         </Animated.View>
       </ScrollView>
 
+      {/* Over the top-right corner, so the menu layout doesn't move. */}
+      <SettingsButton
+        onPress={() => setShowSettings(true)}
+        style={styles.settingsButton}
+      />
+      <SettingsDialog
+        visible={showSettings}
+        onClose={() => setShowSettings(false)}
+      />
+
       {classicSave && (
         <ContinueGameDialog
           visible={showContinueDialog}
@@ -234,6 +247,11 @@ const styles = StyleSheet.create({
   },
   modesContainer: {
     width: '90%',
+  },
+  settingsButton: {
+    position: 'absolute',
+    top: 8,
+    right: 16,
   },
 });
 

@@ -10,11 +10,11 @@
 		00E356F31AD99517003FC87E /* CrossWordPuzzleTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 00E356F21AD99517003FC87E /* CrossWordPuzzleTests.m */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		13B07FC11A68108700A75B9A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B07FB71A68108700A75B9A /* AppDelegate.swift */; };
-		B1A2C3D4E5F6071829304A5B /* TabletZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */; };
 		6079E5418E6E26901C56180A /* Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED87A23F7CBB8A59B1865A88 /* Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework */; };
 		6DCB7DA0A2CF8E3F2443DA85 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F3F63F8F7E6705CD05C0E433 /* PrivacyInfo.xcprivacy */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		A1F0C0DE5E6B4A7700C0FFEE /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A1F0C0DE5E6B4A7800C0FFEE /* GoogleService-Info.plist */; };
+		B1A2C3D4E5F6071829304A5B /* TabletZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */; };
 		F3EF3F96DCB0C7FDF99D8E82 /* Pods_CrossWordPuzzle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9FB8D4A2B9C959FC37A00BEB /* Pods_CrossWordPuzzle.framework */; };
 /* End PBXBuildFile section */
 
@@ -36,7 +36,6 @@
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = CrossWordPuzzle/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = CrossWordPuzzle/Info.plist; sourceTree = "<group>"; };
 		13B07FB71A68108700A75B9A /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = CrossWordPuzzle/AppDelegate.swift; sourceTree = "<group>"; };
-		B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = TabletZoom.swift; path = CrossWordPuzzle/TabletZoom.swift; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-CrossWordPuzzle.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle.debug.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle/Pods-CrossWordPuzzle.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-CrossWordPuzzle.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle.release.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle/Pods-CrossWordPuzzle.release.xcconfig"; sourceTree = "<group>"; };
 		5B7EB9410499542E8C5724F5 /* Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle-CrossWordPuzzleTests/Pods-CrossWordPuzzle-CrossWordPuzzleTests.debug.xcconfig"; sourceTree = "<group>"; };
@@ -44,6 +43,7 @@
 		89C6BE57DB24E9ADA2F236DE /* Pods-CrossWordPuzzle-CrossWordPuzzleTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-CrossWordPuzzle-CrossWordPuzzleTests.release.xcconfig"; path = "Target Support Files/Pods-CrossWordPuzzle-CrossWordPuzzleTests/Pods-CrossWordPuzzle-CrossWordPuzzleTests.release.xcconfig"; sourceTree = "<group>"; };
 		9FB8D4A2B9C959FC37A00BEB /* Pods_CrossWordPuzzle.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_CrossWordPuzzle.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1F0C0DE5E6B4A7800C0FFEE /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "CrossWordPuzzle/GoogleService-Info.plist"; sourceTree = "<group>"; };
+		B1A2C3D4E5F6071829304A5C /* TabletZoom.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = TabletZoom.swift; path = CrossWordPuzzle/TabletZoom.swift; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		ED87A23F7CBB8A59B1865A88 /* Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_CrossWordPuzzle_CrossWordPuzzleTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F3F63F8F7E6705CD05C0E433 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = CrossWordPuzzle/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };

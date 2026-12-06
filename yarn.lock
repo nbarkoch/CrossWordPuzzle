@@ -7428,6 +7428,13 @@ react-native-asset@^2.3.0:
     plist "^3.1.0"
     xcode "^3.0.1"
 
+react-native-audio-api@1.0.2:
+  version "1.0.2"
+  resolved "https://registry.yarnpkg.com/react-native-audio-api/-/react-native-audio-api-1.0.2.tgz#075eba203b1de751ddca4395008c58cd5f1c25fa"
+  integrity sha512-OgPnxEHuAtQ/UgARKqESFSftLjmgq4FDUly/GVnkNa+31xpdr6H2kxO2n273mCb3nu/KNhaYOtQ1A8De3yHuNQ==
+  dependencies:
+    semver "^7.7.3"
+
 react-native-gesture-handler@2.31.2:
   version "2.31.2"
   resolved "https://registry.yarnpkg.com/react-native-gesture-handler/-/react-native-gesture-handler-2.31.2.tgz#f1832592619db00d70b036f73cf48f54cb415d71"

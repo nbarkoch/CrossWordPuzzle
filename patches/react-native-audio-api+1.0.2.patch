@@ -1,0 +1,18 @@
+diff --git a/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioPlayer.cpp b/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioPlayer.cpp
+index 2096ed81..93727ad9 100644
+--- a/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioPlayer.cpp
++++ b/node_modules/react-native-audio-api/android/src/main/cpp/audioapi/android/core/AndroidAudioPlayer.cpp
+@@ -107,7 +107,12 @@ bool AndroidAudioPlayer::start() {
+     return false;
+   }
+ 
+-  return startStreamLocked();
++  if (startStreamLocked()) {
++    return true;
++  }
++
++  // A stream stolen/disconnected before its first start never gets an error callback; rebuild it.
++  return rebuildStreamLocked() && startStreamLocked();
+ }
+ 
+ void AndroidAudioPlayer::stop() {
