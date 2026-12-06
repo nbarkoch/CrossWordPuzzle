@@ -1,6 +1,5 @@
 import React from 'react';
 import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
 import {Canvas, Path} from '@shopify/react-native-skia';
 
 type NavigationBarProps = {
@@ -13,11 +12,8 @@ const backArrow =
 
 const NavigationBar: React.FC<NavigationBarProps> = ({title, onBack}) => {
   return (
-    <LinearGradient
-      colors={['#994CFD', '#6F54FB']}
-      style={styles.container}
-      start={{x: 0, y: 0}}
-      end={{x: 1, y: 0}}>
+    // No bar background: the screen's own backdrop shows through.
+    <View style={styles.container}>
       <View style={styles.content}>
         <TouchableOpacity onPress={onBack} style={styles.backButton}>
           <Canvas style={styles.canvas}>
@@ -27,7 +23,7 @@ const NavigationBar: React.FC<NavigationBarProps> = ({title, onBack}) => {
         <Text style={styles.title}>{title}</Text>
         <View style={styles.placeholder} />
       </View>
-    </LinearGradient>
+    </View>
   );
 };
 
@@ -35,13 +31,6 @@ const styles = StyleSheet.create({
   container: {
     height: 56,
     width: '100%',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowRadius: 3.84,
   },
   content: {
     flex: 1,

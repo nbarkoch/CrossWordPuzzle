@@ -39,6 +39,11 @@ import WordWaveCountdown, {
 import WordWaveRevealBurst, {
   RevealBurstItem,
 } from '~/components/WordWaveRevealBurst';
+import WordWaveHud from '~/components/WordWaveHud';
+import WordWaveSelectionPreview from '~/components/WordWaveSelectionPreview';
+import WordWaveScorePopup, {
+  ScorePopupItem,
+} from '~/components/WordWaveScorePopup';
 import {RootStackParamList} from './Navigation';
 import {
   applyWordWaveTimedRowDrop,
@@ -48,6 +53,7 @@ import {
   findWordWaveMoves,
   getMoveForPath,
   getWordFromPath,
+  getWordWaveArcadeScore,
   getWordWaveMoveScore,
   getWordWaveSelectionPath,
   pathContainsPosition,
@@ -119,6 +125,15 @@ const TILE_SPAWN_STACK_DELAY_MS = 42;
 const TILE_REMOVE_STAGGER_MS = 20;
 const WORD_WAVE_DROP_INPUT_GRACE_MS = 120;
 const WORD_WAVE_PENDING_DROP_PENALTY = 2;
+const BACKDROP_TOP = '#46199E';
+const BACKDROP_COLORS = [
+  BACKDROP_TOP,
+  '#34208F',
+  '#4529AE',
+  '#4A30B8',
+  '#2C2C98',
+];
+const BACKDROP_LOCATIONS = [0, 0.1, 0.42, 0.68, 1];
 const SUNK_TILE_EXITING = FadeOut.duration(400);
 const BOARD_LIFT = 14;
 
@@ -341,6 +356,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   // Reveal bursts play on their own overlay layer so the board can refill while
   // each letter's burst finishes, staggered by its position in the word.
   const [revealBursts, setRevealBursts] = useState<RevealBurstItem[]>([]);
+  const [scorePopups, setScorePopups] = useState<ScorePopupItem[]>([]);
   const [pendingRowDrop, setPendingRowDrop] = useState(false);
   const runStateRef = useRef<WordWaveRunState>('ready');
   const currentWaveRef = useRef(1);
@@ -541,6 +557,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setIsResolving(false);
     setHiddenTileIds(new Set());
     setRevealBursts([]);
+    setScorePopups([]);
     setPendingRowDrop(false);
     setIsNewBest(false);
   }, []);
@@ -759,6 +776,23 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
         delay: index * TILE_REMOVE_STAGGER_MS,
       })),
     ]);
+    const centre = move.path.reduce(
+      (sum, position) => ({
+        x: sum.x + (position.col + 0.5) * cellSize,
+        y: sum.y + (position.row + 0.5) * cellSize,
+      }),
+      {x: 0, y: 0},
+    );
+    setScorePopups(prev => [
+      ...prev,
+      {
+        key: `popup:${revealStamp}`,
+        x: centre.x / move.path.length,
+        y: centre.y / move.path.length,
+        points: getWordWaveArcadeScore(move.word.length),
+        wordLength: move.word.length,
+      },
+    ]);
     setHiddenTileIds(
       new Set(move.path.map(position => board[position.row][position.col].id)),
     );
@@ -872,6 +906,10 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setRevealBursts(prev => prev.filter(burst => burst.key !== key));
   }, []);
 
+  const handlePopupDone = useCallback((key: string) => {
+    setScorePopups(prev => prev.filter(popup => popup.key !== key));
+  }, []);
+
   const highlightMove = (path: WordWavePosition[]) => {
     setSelectionPath(path);
   };
@@ -893,59 +931,41 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   // invalid so the selection line reflects it and release rejects it.
   const isSelectionValid =
     Boolean(selectedMove) && !usedWords.has(selectedWord);
+  const isSelectionUsed = Boolean(selectedMove) && usedWords.has(selectedWord);
 
   return (
     <View style={styles.container}>
       <NavigationBar title="Word Wave" onBack={() => navigation.goBack()} />
       <LinearGradient
-        colors={['#4B21A6', '#8043E9', '#9f4ef1', '#4B21A6']}
+        // Deep indigo-violet throughout: darkest behind the scoreboard,
+        // a touch brighter around the board, cooling to blue under the water.
+        colors={BACKDROP_COLORS}
+        locations={BACKDROP_LOCATIONS}
         onLayout={handleContentLayout}
         style={styles.content}>
-        <View style={styles.headerWrapper}>
-          <LinearGradient
-            style={[styles.headerPill, styles.infoPill]}
-            start={{x: 0, y: 0}}
-            end={{x: 1, y: 0}}
-            colors={['#8c3be396', '#4925b400', '#4925b400']}>
-            <View style={styles.badgesRow}>
-              <View style={styles.badge}>
-                <Text
-                  style={[
-                    styles.badgeValue,
-                    pendingRowDrop && styles.badgeValueAlert,
-                  ]}>
-                  {pendingRowDrop ? 'DROP' : dropSecondsLeft}
-                </Text>
-                <Text style={styles.badgeLabel}>Drop In</Text>
-              </View>
-              <View style={styles.badgeSeparator} />
-              <View style={styles.badge}>
-                <Text style={styles.badgeValue}>{arcadeScore}</Text>
-                <Text style={styles.badgeLabel}>Score</Text>
-              </View>
-              <View style={styles.badgeSeparator} />
-              <View style={styles.badge}>
-                <Text style={styles.badgeValue}>
-                  {currentWave}/{WORD_WAVE_TOTAL_WAVES}
-                </Text>
-                <Text style={styles.badgeLabel}>Wave</Text>
-              </View>
-            </View>
-          </LinearGradient>
-        </View>
+        <WordWaveHud
+          secondsLeft={dropSecondsLeft}
+          totalSeconds={WORD_WAVE_ROW_DROP_SECONDS}
+          dropPending={pendingRowDrop}
+          running={runState === 'playing'}
+          score={arcadeScore}
+          wave={currentWave}
+          totalWaves={WORD_WAVE_TOTAL_WAVES}
+        />
 
         <View style={styles.boardArea} onLayout={handleBoardAreaLayout}>
           <View style={styles.selectionPreviewSlot} pointerEvents="none">
-            {hasWord && (
-              <Animated.View
-                entering={FadeIn.duration(120)}
-                exiting={FadeOut.duration(90)}
-                style={styles.selectedWordPill}>
-                <Text allowFontScaling={false} style={styles.selectedWordText}>
-                  {selectedWord}
-                </Text>
-              </Animated.View>
-            )}
+            <View style={styles.selectionPreviewArea}>
+              {hasWord && (
+                <WordWaveSelectionPreview
+                  word={selectedWord}
+                  valid={isSelectionValid}
+                  used={isSelectionUsed}
+                  points={getWordWaveArcadeScore(selectedWord.length)}
+                  maxWidth={boardSize}
+                />
+              )}
+            </View>
           </View>
           <View
             onLayout={handleBoardLayout}
@@ -1012,6 +1032,15 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
                   item={burst}
                   cellSize={cellSize}
                   onDone={handleBurstDone}
+                />
+              ))}
+              {scorePopups.map(popup => (
+                <WordWaveScorePopup
+                  key={popup.key}
+                  item={popup}
+                  cellSize={cellSize}
+                  boardWidth={boardSize}
+                  onDone={handlePopupDone}
                 />
               ))}
             </View>
@@ -1180,7 +1209,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#4B21A6',
+    backgroundColor: BACKDROP_TOP,
   },
   content: {
     flex: 1,
@@ -1189,51 +1218,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
   },
-  headerWrapper: {
-    width: '100%',
-    maxWidth: 440,
-    borderWidth: 1,
-    borderColor: '#9d46e9bc',
-    borderRadius: 22,
-    overflow: 'hidden',
-  },
-  headerPill: {
-    padding: 6,
-    minHeight: 60,
-    justifyContent: 'center',
-  },
-  infoPill: {
-    backgroundColor: '#ba52ff31',
-  },
-  badgesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-  badge: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  badgeValue: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  badgeValueAlert: {
-    color: '#FFD86A',
-  },
-  badgeLabel: {
-    color: '#E6D8FB',
-    fontSize: 11,
-    fontWeight: '800',
-    marginTop: 2,
-    textTransform: 'uppercase',
-  },
-  badgeSeparator: {
-    width: 1,
-    height: 32,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-  },
   selectionPreviewSlot: {
     height: 60,
     justifyContent: 'center',
@@ -1241,19 +1225,16 @@ const styles = StyleSheet.create({
     width: '100%',
     marginTop: -8,
   },
-  selectedWordPill: {
-    paddingHorizontal: 20,
-    paddingVertical: 4,
-    borderRadius: 14,
-    backgroundColor: '#00000031',
+  // The free strip between the scoreboard and the board frame (the board is
+  // lifted into the bottom of the slot).
+  selectionPreviewArea: {
+    position: 'absolute',
+    top: 8,
+    left: 0,
+    right: 0,
+    height: 31,
     alignItems: 'center',
-  },
-  selectedWordText: {
-    color: 'rgba(255,255,255,0.95)',
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: 2,
-    textAlign: 'center',
+    justifyContent: 'center',
   },
   boardArea: {
     width: '100%',
@@ -1273,7 +1254,7 @@ const styles = StyleSheet.create({
     left: -7,
     right: -7,
     backgroundColor: '#DECCF8',
-    borderRadius: 20,
+    borderRadius: 26,
     borderWidth: 1,
     borderColor: '#B99DEF',
     shadowColor: '#2D126D',
@@ -1288,7 +1269,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     overflow: 'hidden',
-    borderRadius: 18,
+    borderRadius: 21,
     borderWidth: 1,
     backgroundColor: '#d4c4ea',
     borderColor: '#cdb8eb',
@@ -1308,7 +1289,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    borderRadius: 18,
+    borderRadius: 21,
     overflow: 'hidden',
   },
   tileWrap: {
@@ -1410,9 +1391,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   wordChip: {
-    borderRadius: 12,
+    borderRadius: 999,
     borderWidth: 2,
     borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(255,255,255,0.14)',
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
@@ -1427,6 +1409,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '900',
+    letterSpacing: 0.5,
   },
   readyOverlay: {
     ...StyleSheet.absoluteFill,
@@ -1453,7 +1436,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 390,
     maxHeight: '82%',
-    borderRadius: 20,
+    borderRadius: 28,
     backgroundColor: '#F8F1FF',
     padding: 16,
   },
@@ -1482,7 +1465,7 @@ const styles = StyleSheet.create({
   },
   summaryStat: {
     flex: 1,
-    borderRadius: 8,
+    borderRadius: 16,
     backgroundColor: '#E9DAFB',
     paddingVertical: 10,
     alignItems: 'center',
@@ -1507,7 +1490,7 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   waveSummaryRow: {
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: '#FFFFFF',
     padding: 10,
   },
@@ -1539,13 +1522,16 @@ const styles = StyleSheet.create({
   },
   summaryButton: {
     flex: 1,
-    borderRadius: 8,
+    borderRadius: 18,
     backgroundColor: '#6F54FB',
+    borderBottomWidth: 4,
+    borderBottomColor: '#4630C4',
     paddingVertical: 12,
     alignItems: 'center',
   },
   summaryButtonSecondary: {
     backgroundColor: '#9D7ED7',
+    borderBottomColor: '#7457AE',
   },
   summaryButtonText: {
     color: '#FFFFFF',
