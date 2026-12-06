@@ -161,6 +161,17 @@ const getComboRate = (wordsThisWave: number) =>
 // One voice line per countdown step: Ready, Set, Go!
 const COUNTDOWN_SOUNDS = [READY_SOUND, SET_SOUND, GO_SOUND];
 const SUNK_TILE_EXITING = FadeOut.duration(400);
+// Built once: a new transition object on every render makes Reanimated
+// re-register the layout animation for each of the ~130 tile views.
+const TILE_LAYOUT = LinearTransition.springify()
+  .mass(tileSpringConfig.mass)
+  .damping(tileSpringConfig.damping)
+  .stiffness(tileSpringConfig.stiffness);
+const WORD_CHIP_LAYOUT = LinearTransition.duration(300).easing(
+  Easing.bezier(0.3, 0.0, 0.1, 1).factory(),
+);
+const WORD_CHIP_ENTERING = ZoomIn.duration(220);
+const WORD_CHIP_EXITING = ZoomOut.duration(160);
 const BOARD_LIFT = 14;
 
 const getNewTileSpawnPositions = (
@@ -212,7 +223,9 @@ const getNewTileSpawnPositions = (
   return spawnPositions;
 };
 
-const Tile: React.FC<TileProps> = ({
+// Memoized: the screen re-renders on every timer tick and selection change,
+// but only the tiles whose props changed need to.
+const Tile = React.memo(function Tile({
   layer,
   tile,
   row,
@@ -223,7 +236,7 @@ const Tile: React.FC<TileProps> = ({
   sunk,
   spawnState,
   onSpawnConsumed,
-}) => {
+}: TileProps) {
   const startPosition = spawnState?.startPosition;
   const letterTranslateX = useSharedValue(0);
   const letterOpacity = useSharedValue(1);
@@ -313,10 +326,7 @@ const Tile: React.FC<TileProps> = ({
     <Animated.View
       entering={entering}
       exiting={sunk ? SUNK_TILE_EXITING : undefined}
-      layout={LinearTransition.springify()
-        .mass(0.35)
-        .damping(14)
-        .stiffness(120)}
+      layout={TILE_LAYOUT}
       style={[
         styles.tileWrap,
         {
@@ -353,7 +363,7 @@ const Tile: React.FC<TileProps> = ({
       )}
     </Animated.View>
   );
-};
+});
 
 const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   // The playable board followed by the rows that sank under the water. Kept in
@@ -919,8 +929,24 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     const position = getPositionFromTouch(event);
     const startPosition = startPositionRef.current;
 
-    if (position && startPosition) {
-      setSelectionPath(getWordWaveSelectionPath(startPosition, position));
+    if (!position || !startPosition) {
+      return;
+    }
+
+    // Move events fire many times a second; only re-render when the finger
+    // has reached a different cell and the path actually changed.
+    const nextPath = getWordWaveSelectionPath(startPosition, position);
+    const currentPath = selectionRef.current;
+    const unchanged =
+      nextPath.length === currentPath.length &&
+      nextPath.every(
+        (cell, index) =>
+          cell.row === currentPath[index].row &&
+          cell.col === currentPath[index].col,
+      );
+
+    if (!unchanged) {
+      setSelectionPath(nextPath);
     }
   };
 
@@ -1161,11 +1187,9 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               visibleWords.map(move => (
                 <Animated.View
                   key={move.word}
-                  layout={LinearTransition.duration(300).easing(
-                    Easing.bezier(0.3, 0.0, 0.1, 1).factory(),
-                  )}
-                  entering={ZoomIn.duration(220)}
-                  exiting={ZoomOut.duration(160)}>
+                  layout={WORD_CHIP_LAYOUT}
+                  entering={WORD_CHIP_ENTERING}
+                  exiting={WORD_CHIP_EXITING}>
                   <Pressable
                     onPress={() => highlightMove(move.path)}
                     disabled={!cheat}
@@ -1422,6 +1446,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderBottomWidth: 1,
     borderColor: 'white',
+    marginBottom: Banner.height - 5,
   },
   wordsHeader: {
     flexDirection: 'row',
