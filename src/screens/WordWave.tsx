@@ -3,6 +3,7 @@ import {
   FlatList,
   GestureResponderEvent,
   InteractionManager,
+  LayoutChangeEvent,
   Modal,
   Pressable,
   ScrollView,
@@ -30,6 +31,7 @@ import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import NavigationBar from '~/components/NavigationBar';
 import LoadingAnimation from '~/components/LoadingAnimation';
 import WordWaveSelectionLine from '~/components/WordWaveSelectionLine';
+import WordWaveWater from '~/components/WordWaveWater';
 import WordWaveRevealBurst, {
   RevealBurstItem,
 } from '~/components/WordWaveRevealBurst';
@@ -38,6 +40,7 @@ import {
   applyWordWaveTimedRowDrop,
   applyWordWaveTimedSelectionFast,
   createWordWaveBoard,
+  createWordWaveSunkRows,
   findWordWaveMoves,
   getMoveForPath,
   getWordFromPath,
@@ -63,13 +66,21 @@ type WordWaveProps = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'WordWave'>;
 };
 
+// Each tile is drawn twice: its face underneath the selection line and its
+// letter above it, so the line tints the tile without covering the letter.
+type TileLayer = 'face' | 'letter';
+
 type TileProps = {
+  layer: TileLayer;
   tile: WordWaveTile;
   row: number;
   col: number;
   cellSize: number;
   selected: boolean;
   hidden: boolean;
+  // Below the waterline: scenery only. The last sunk row fades out when a
+  // drop pushes a new row under.
+  sunk: boolean;
   spawnState?: WordWaveTileSpawnState;
   onSpawnConsumed: (tileId: string) => void;
 };
@@ -89,6 +100,9 @@ type WordWaveFoundWord = {
 type WordWaveRunState = 'ready' | 'playing' | 'ended';
 
 const WORD_WAVE_ROW_DROP_SECONDS = 10;
+// Rows that have sunk under the water below the playable board.
+const WORD_WAVE_SUNK_ROWS = 2;
+const WORD_WAVE_VISIBLE_ROWS = WORD_WAVE_SIZE + WORD_WAVE_SUNK_ROWS;
 const WORD_WAVE_TOTAL_WAVES = 10;
 const tileSpringConfig = {
   mass: 0.35,
@@ -102,6 +116,8 @@ const TILE_REMOVE_STAGGER_MS = 20;
 const WORD_WAVE_DROP_INPUT_GRACE_MS = 120;
 const WORD_WAVE_PENDING_DROP_PENALTY = 2;
 const READY_STEPS = ['Ready', 'Set', 'Go!'];
+const SUNK_TILE_EXITING = FadeOut.duration(400);
+const BOARD_LIFT = 14;
 
 const getNewTileSpawnPositions = (
   previousBoard: WordWaveBoard,
@@ -153,12 +169,14 @@ const getNewTileSpawnPositions = (
 };
 
 const Tile: React.FC<TileProps> = ({
+  layer,
   tile,
   row,
   col,
   cellSize,
   selected,
   hidden,
+  sunk,
   spawnState,
   onSpawnConsumed,
 }) => {
@@ -215,7 +233,8 @@ const Tile: React.FC<TileProps> = ({
   // The entering animation owns the fall now; this just lets the parent forget
   // the tile's spawn bookkeeping once it has settled.
   useEffect(() => {
-    if (!spawnState) {
+    // Both layers share the spawn state; only one needs to release it.
+    if (!spawnState || layer !== 'letter') {
       return;
     }
     const timer = setTimeout(
@@ -223,7 +242,7 @@ const Tile: React.FC<TileProps> = ({
       spawnState.delayMs + 450,
     );
     return () => clearTimeout(timer);
-  }, [spawnState, onSpawnConsumed, tile.id]);
+  }, [spawnState, onSpawnConsumed, tile.id, layer]);
 
   useEffect(() => {
     // Only tiles that spawn during play (they carry a spawn state and fall in
@@ -249,6 +268,7 @@ const Tile: React.FC<TileProps> = ({
   return (
     <Animated.View
       entering={entering}
+      exiting={sunk ? SUNK_TILE_EXITING : undefined}
       layout={LinearTransition.springify()
         .mass(0.35)
         .damping(14)
@@ -263,26 +283,39 @@ const Tile: React.FC<TileProps> = ({
         },
       ]}
       pointerEvents="none">
-      <Animated.View
-        style={[
-          styles.tile,
-          hidden && styles.tileHidden,
-          selectionAnimatedStyle,
-        ]}>
-        <LinearGradient
-          style={styles.tileFill}
-          colors={['#F7EEFB', '#FBF6FD', '#F6EFFB']}
-        />
-        <Animated.Text style={[styles.tileLetter, letterAnimatedStyle]}>
-          {tile.letter}
-        </Animated.Text>
-      </Animated.View>
+      {layer === 'face' ? (
+        <Animated.View
+          style={[
+            styles.tile,
+            hidden && styles.tileHidden,
+            selectionAnimatedStyle,
+          ]}>
+          <LinearGradient
+            style={styles.tileFill}
+            colors={['#F7EEFB', '#FBF6FD', '#F6EFFB']}
+          />
+        </Animated.View>
+      ) : (
+        <Animated.View
+          style={[
+            styles.tileLetterWrap,
+            hidden && styles.tileHidden,
+            selectionAnimatedStyle,
+          ]}>
+          <Animated.Text style={[styles.tileLetter, letterAnimatedStyle]}>
+            {tile.letter}
+          </Animated.Text>
+        </Animated.View>
+      )}
     </Animated.View>
   );
 };
 
 const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
-  const [board, setBoard] = useState<WordWaveBoard>([]);
+  // The playable board followed by the rows that sank under the water. Kept in
+  // one state so a dropped row keeps its tile ids and glides under the surface.
+  const [tiles, setTiles] = useState<WordWaveBoard>([]);
+  const board = useMemo(() => tiles.slice(0, WORD_WAVE_SIZE), [tiles]);
   const [isBoardLoading, setIsBoardLoading] = useState(true);
   const [generationKey, setGenerationKey] = useState(0);
   const [selection, setSelection] = useState<WordWavePosition[]>([]);
@@ -326,6 +359,26 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   const width = useContentWidth();
   const boardSize = Math.min(width - 20, height * 0.52, 440);
   const cellSize = boardSize / WORD_WAVE_SIZE;
+  // The sunk rows hang below the board without taking layout space, so the
+  // words panel stays where it is; the water and the panel sit over them.
+  const boardHeight = cellSize * WORD_WAVE_VISIBLE_ROWS;
+  // The water is laid out against the whole content area: it spans the full
+  // screen width and its still surface sits on the bottom edge of the last
+  // playable row.
+  const [contentLayout, setContentLayout] = useState({width: 0, height: 0});
+  const [boardAreaY, setBoardAreaY] = useState(0);
+  const [boardY, setBoardY] = useState(0);
+  const waterSurfaceY = boardAreaY + boardY + boardSize;
+  const handleContentLayout = useCallback((event: LayoutChangeEvent) => {
+    const {width: layoutWidth, height: layoutHeight} = event.nativeEvent.layout;
+    setContentLayout({width: layoutWidth, height: layoutHeight});
+  }, []);
+  const handleBoardAreaLayout = useCallback((event: LayoutChangeEvent) => {
+    setBoardAreaY(event.nativeEvent.layout.y);
+  }, []);
+  const handleBoardLayout = useCallback((event: LayoutChangeEvent) => {
+    setBoardY(event.nativeEvent.layout.y);
+  }, []);
   const readyScale = useSharedValue(0.82);
   const readyOpacity = useSharedValue(0);
   const readyAnimatedStyle = useAnimatedStyle(() => ({
@@ -354,7 +407,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       }
 
       newTileSpawnPositionsRef.current = new Map();
-      setBoard(nextBoard);
+      setTiles([...nextBoard, ...createWordWaveSunkRows(WORD_WAVE_SUNK_ROWS)]);
       setIsBoardLoading(false);
     });
 
@@ -410,11 +463,34 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   }, [moves, usedWords]);
   const renderedTiles = useMemo(
     () =>
-      board.flatMap((rowTiles, row) =>
+      tiles.flatMap((rowTiles, row) =>
         rowTiles.map((tile, col) => ({tile, row, col})),
       ),
-    [board],
+    [tiles],
   );
+  const renderTileLayer = (layer: TileLayer) =>
+    renderedTiles.map(({tile, row, col}) => {
+      const position = {row, col};
+      const sunk = row >= WORD_WAVE_SIZE;
+      const selected = !sunk && pathContainsPosition(selection, position);
+      const hidden = hiddenTileIds.has(tile.id);
+
+      return (
+        <Tile
+          key={`${tile.id}-${layer}`}
+          layer={layer}
+          tile={tile}
+          row={row}
+          col={col}
+          cellSize={cellSize}
+          selected={selected}
+          hidden={hidden}
+          sunk={sunk}
+          spawnState={newTileSpawnPositionsRef.current.get(tile.id)}
+          onSpawnConsumed={handleSpawnConsumed}
+        />
+      );
+    });
   const wordsByWave = useMemo(
     () =>
       Array.from({length: WORD_WAVE_TOTAL_WAVES}, (_, index) => {
@@ -472,7 +548,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
     // Rebuild the board off the interaction thread (see the generation effect)
     // so "Play Again" shows the loading spinner instead of freezing.
-    setBoard([]);
+    setTiles([]);
     setIsBoardLoading(true);
     setGenerationKey(key => key + 1);
     setSelection([]);
@@ -537,13 +613,21 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     dropSecondsLeftRef.current = WORD_WAVE_ROW_DROP_SECONDS;
     setDropSecondsLeft(WORD_WAVE_ROW_DROP_SECONDS);
     setHiddenTileIds(new Set());
-    setBoard(currentBoard => {
+    setTiles(currentTiles => {
+      const currentBoard = currentTiles.slice(0, WORD_WAVE_SIZE);
       const nextBoard = applyWordWaveTimedRowDrop(currentBoard);
       newTileSpawnPositionsRef.current = getNewTileSpawnPositions(
         currentBoard,
         nextBoard,
       );
-      return nextBoard;
+      // The row pushed off the bottom sinks; the deepest sunk row is dropped.
+      return [
+        ...nextBoard,
+        ...currentTiles.slice(
+          WORD_WAVE_SIZE - 1,
+          WORD_WAVE_SIZE - 1 + WORD_WAVE_SUNK_ROWS,
+        ),
+      ];
     });
     currentWaveRef.current += 1;
     setCurrentWave(currentWaveRef.current);
@@ -716,7 +800,10 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
           board,
           wordResult.board,
         );
-        setBoard(wordResult.board);
+        setTiles(currentTiles => [
+          ...wordResult.board,
+          ...currentTiles.slice(WORD_WAVE_SIZE),
+        ]);
         setHiddenTileIds(new Set());
         setArcadeScore(score => score + wordResult.arcadeScore);
         setWordsFound(count => count + 1);
@@ -834,6 +921,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       <NavigationBar title="Word Wave" onBack={() => navigation.goBack()} />
       <LinearGradient
         colors={['#4B21A6', '#8043E9', '#9f4ef1', '#4B21A6']}
+        onLayout={handleContentLayout}
         style={styles.content}>
         <View style={styles.headerWrapper}>
           <LinearGradient
@@ -868,7 +956,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
           </LinearGradient>
         </View>
 
-        <View style={styles.boardArea}>
+        <View style={styles.boardArea} onLayout={handleBoardAreaLayout}>
           <View style={styles.selectionPreviewSlot} pointerEvents="none">
             {hasWord && (
               <Animated.View
@@ -882,11 +970,25 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
             )}
           </View>
           <View
+            onLayout={handleBoardLayout}
             style={[
               styles.boardShadowContainer,
               {width: boardSize, height: boardSize},
             ]}>
-            <View style={styles.gridFrame} />
+            <View style={[styles.gridFrame, {height: boardHeight + 14}]} />
+            <View
+              style={[styles.gridContainer, {height: boardHeight}]}
+              pointerEvents="none">
+              {renderTileLayer('face')}
+              {/* Between the faces and the letters: tints tiles, not letters. */}
+              <WordWaveSelectionLine
+                selection={selection}
+                cellSize={cellSize}
+                valid={isSelectionValid}
+              />
+              {renderTileLayer('letter')}
+            </View>
+            {/* Only the playable rows take touches; the sunk rows sit below. */}
             <View
               onStartShouldSetResponder={() => {
                 if (
@@ -922,31 +1024,10 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               onResponderMove={handleBoardTouch}
               onResponderRelease={handleSelectionRelease}
               onResponderTerminate={handleSelectionRelease}
-              style={styles.gridContainer}>
-              {renderedTiles.map(({tile, row, col}) => {
-                const position = {row, col};
-                const selected = pathContainsPosition(selection, position);
-                const hidden = hiddenTileIds.has(tile.id);
-
-                return (
-                  <Tile
-                    key={tile.id}
-                    tile={tile}
-                    row={row}
-                    col={col}
-                    cellSize={cellSize}
-                    selected={selected}
-                    hidden={hidden}
-                    spawnState={newTileSpawnPositionsRef.current.get(tile.id)}
-                    onSpawnConsumed={handleSpawnConsumed}
-                  />
-                );
-              })}
-              <WordWaveSelectionLine
-                selection={selection}
-                cellSize={cellSize}
-                valid={isSelectionValid}
-              />
+              style={[
+                styles.touchLayer,
+                {width: boardSize, height: boardSize},
+              ]}>
               {revealBursts.map(burst => (
                 <WordWaveRevealBurst
                   key={burst.key}
@@ -957,12 +1038,28 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               ))}
             </View>
             {isBoardLoading && (
-              <View style={styles.boardLoadingOverlay} pointerEvents="none">
+              <View
+                style={[styles.boardLoadingOverlay, {height: boardSize}]}
+                pointerEvents="none">
                 <LoadingAnimation />
               </View>
             )}
           </View>
         </View>
+
+        {contentLayout.height > 0 && (
+          <WordWaveWater
+            surfaceY={waterSurfaceY}
+            width={contentLayout.width}
+            depth={contentLayout.height - waterSurfaceY}
+            cellSize={cellSize}
+            // The board is centred in the content area.
+            boardLeft={(contentLayout.width - boardSize) / 2}
+            boardWidth={boardSize}
+            // Each new wave means a row just sank into the water.
+            splashKey={currentWave}
+          />
+        )}
 
         <View style={styles.wordsPanel}>
           <View style={styles.wordsHeader}>
@@ -1191,10 +1288,16 @@ const styles = StyleSheet.create({
   },
   boardShadowContainer: {
     position: 'relative',
+    // Lifted into the word preview slot's spare room so more deep water sits
+    // behind the words panel; the panel adds the same back to stay in place.
+    marginTop: -BOARD_LIFT,
   },
+  // Heights are set inline: both reach down over the sunk rows.
   gridFrame: {
-    ...StyleSheet.absoluteFill,
-    margin: -7,
+    position: 'absolute',
+    top: -7,
+    left: -7,
+    right: -7,
     backgroundColor: '#DECCF8',
     borderRadius: 20,
     borderWidth: 1,
@@ -1206,7 +1309,10 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   gridContainer: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     overflow: 'hidden',
     borderRadius: 18,
     borderWidth: 1,
@@ -1218,8 +1324,16 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 5,
   },
+  touchLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
   boardLoadingOverlay: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     borderRadius: 18,
     overflow: 'hidden',
   },
@@ -1246,6 +1360,18 @@ const styles = StyleSheet.create({
   tileFill: {
     ...StyleSheet.absoluteFill,
   },
+  // Same box as the tile face (borders included) so the letter stays centred
+  // exactly where it was when it lived inside the face.
+  tileLetterWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: 2,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: 'transparent',
+  },
   tileHidden: {
     opacity: 0,
   },
@@ -1263,12 +1389,8 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     flex: 1,
     minHeight: 96,
-    marginTop: 12,
+    marginTop: 12 + BOARD_LIFT,
     marginBottom: Banner.height - 5,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255, 0.3)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
     padding: 12,
   },
   wordsHeader: {
@@ -1278,7 +1400,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   panelLabel: {
-    color: '#E6D8FB',
+    color: '#fcfcfc',
     fontSize: 13,
     fontWeight: '900',
     textTransform: 'uppercase',
@@ -1308,26 +1430,27 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   wordsEmpty: {
-    color: '#E6D8FB',
+    color: '#DDF4FF',
     fontSize: 13,
     fontWeight: '700',
     paddingTop: 12,
   },
   wordChip: {
     borderRadius: 12,
-    backgroundColor: '#F7F1F9',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 5,
   },
   wordChipSelected: {
-    backgroundColor: '#C7F5DD',
+    backgroundColor: 'rgba(255,255,255,0.25)',
   },
   wordChipPressed: {
     opacity: 0.85,
     transform: [{scale: 0.97}],
   },
   wordChipText: {
-    color: '#3a1e74',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '900',
   },

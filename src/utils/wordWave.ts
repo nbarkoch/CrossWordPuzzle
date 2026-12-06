@@ -1703,6 +1703,13 @@ const createSmartTimedTopRow = (board: WordWaveBoard) => {
 export const applyWordWaveTimedRowDrop = (board: WordWaveBoard) =>
   createSmartTimedTopRow(board);
 
+// Rows shown under the water before any real row has sunk. They are scenery
+// only: never part of the playable board, never searched for words.
+export const createWordWaveSunkRows = (count: number): WordWaveBoard =>
+  Array.from({length: count}, () =>
+    Array.from({length: WORD_WAVE_SIZE}, () => createTile(randomLetter())),
+  );
+
 export const getWordWaveArcadeScore = (wordLength: number) =>
   wordLength * 10 + Math.max(0, wordLength - 4) * 18;
 
