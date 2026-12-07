@@ -13,7 +13,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import LottieView from 'lottie-react-native';
 import loadingBlocksAnimation from '~/assets/loading.json';
 
-const LoadingAnimation = () => {
+const LoadingAnimation = ({label = 'Loading...'}: {label?: string}) => {
   const textOpacity = useSharedValue(0.7);
 
   React.useEffect(() => {
@@ -46,7 +46,7 @@ const LoadingAnimation = () => {
           resizeMode={'cover'}
         />
         <Animated.Text style={[styles.loadingText, textStyle]}>
-          Loading...
+          {label}
         </Animated.Text>
       </LinearGradient>
     </Animated.View>

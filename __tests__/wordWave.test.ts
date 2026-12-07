@@ -1,4 +1,6 @@
 import {
+  applyWordWaveTimedRowDrop,
+  applyWordWaveTimedSelectionFast,
   createWordWaveBoard,
   findWordWaveMoves,
   getMoveForPath,
@@ -159,20 +161,144 @@ it('uses a readable 4-6 letter word wave dictionary', () => {
     true,
   );
   expect(dictionary.filter(word => word.length === 4).length).toBeGreaterThan(
-    2000,
+    1500,
   );
   expect(dictionary.filter(word => word.length === 5).length).toBeGreaterThan(
-    3000,
+    2800,
   );
   expect(dictionary.filter(word => word.length === 6).length).toBeGreaterThan(
-    4000,
+    4200,
   );
   expect(dictionary).toEqual(
-    expect.arrayContaining(['NAME', 'EASY', 'CATS', 'VANE', 'BETTER']),
+    expect.arrayContaining([
+      'NAME',
+      'EASY',
+      'CATS',
+      'BETTER',
+      'SHRUB',
+      'LENTIL',
+      'EMAIL',
+      'ONLINE',
+    ]),
   );
+  // Names, Scrabble-only words and adult words never appear on the board.
   expect(dictionary).toEqual(
-    expect.not.arrayContaining(['JEFE', 'GAGA', 'SAE', 'NAM']),
+    expect.not.arrayContaining([
+      'JEFE',
+      'GAGA',
+      'SAE',
+      'NAM',
+      'HEIL',
+      'MARC',
+      'CORY',
+      'LOCA',
+      'HENRY',
+      'DILDO',
+      'SEXY',
+      'NUDE',
+    ]),
   );
+});
+
+it('accepts any real 4-7 letter word the player finds', () => {
+  const rowBoard = (letters: string) => [
+    letters.split('').map((letter, col) => ({id: `t${col}`, letter})),
+  ];
+  const rowPath = (length: number) =>
+    Array.from({length}, (_, col) => ({row: 0, col}));
+
+  // Not generation words, but real words: KITCHEN (7 letters), AALII (rare).
+  expect(getMoveForPath(rowBoard('KITCHEN'), rowPath(7))?.word).toBe('KITCHEN');
+  expect(getMoveForPath(rowBoard('AALIIXX'), rowPath(5))?.word).toBe('AALII');
+  // Three-letter words stay out, as do non-words.
+  expect(getMoveForPath(rowBoard('CATXXXX'), rowPath(3))).toBeNull();
+  expect(getMoveForPath(rowBoard('QXZVXXX'), rowPath(4))).toBeNull();
+});
+
+it('keeps the player supplied with fresh words through a whole game', () => {
+  const available: number[] = [];
+
+  for (let game = 0; game < 4; game += 1) {
+    let board = createWordWaveBoard();
+    const used = new Set<string>();
+
+    for (let wave = 0; wave < 10; wave += 1) {
+      for (let find = 0; find < 4; find += 1) {
+        const moves = findWordWaveMoves(board).filter(
+          move =>
+            move.word.length >= 4 &&
+            move.word.length <= 6 &&
+            !used.has(move.word),
+        );
+
+        available.push(new Set(moves.map(move => move.word)).size);
+        expect(moves.length).toBeGreaterThan(0);
+
+        const move = moves[Math.floor(Math.random() * moves.length)];
+
+        used.add(move.word);
+        board = applyWordWaveTimedSelectionFast(
+          board,
+          move.path,
+          move.word.length,
+          used,
+        ).board;
+      }
+
+      board = applyWordWaveTimedRowDrop(board, used);
+    }
+  }
+
+  const sorted = [...available].sort((a, b) => a - b);
+
+  expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThanOrEqual(6);
+  expect(available.filter(count => count < 4).length).toBeLessThanOrEqual(
+    Math.ceil(available.length * 0.05),
+  );
+});
+
+it('injects a varied mix of words, not the alphabetically first ones', () => {
+  const firstLetters = new Map<string, number>();
+  let board = createWordWaveBoard();
+  const used = new Set<string>();
+
+  for (let find = 0; find < 120; find += 1) {
+    const before = new Set(findWordWaveMoves(board).map(move => move.word));
+    const moves = findWordWaveMoves(board).filter(
+      move => move.word.length >= 4 && !used.has(move.word),
+    );
+
+    if (moves.length === 0) {
+      board = createWordWaveBoard(used);
+      continue;
+    }
+
+    const move = moves[Math.floor(Math.random() * moves.length)];
+
+    used.add(move.word);
+    board = applyWordWaveTimedSelectionFast(
+      board,
+      move.path,
+      move.word.length,
+      used,
+    ).board;
+    findWordWaveMoves(board)
+      .filter(next => !before.has(next.word))
+      .forEach(next =>
+        firstLetters.set(next.word[0], (firstLetters.get(next.word[0]) ?? 0) + 1),
+      );
+  }
+
+  const total = [...firstLetters.values()].reduce((sum, n) => sum + n, 0);
+  const earlyAlphabet = ['A', 'B', 'C'].reduce(
+    (sum, letter) => sum + (firstLetters.get(letter) ?? 0),
+    0,
+  );
+
+  // A-C start roughly a fifth of English words; the old alphabetical scan
+  // pushed far more of them in.
+  expect(earlyAlphabet / total).toBeLessThan(0.3);
+  expect(firstLetters.size).toBeGreaterThanOrEqual(16);
 });
 
 it('generates varied boards with diagonal and longer words', () => {

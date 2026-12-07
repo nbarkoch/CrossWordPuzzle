@@ -23,6 +23,8 @@ export type ScorePopupItem = {
   y: number;
   points: number;
   wordLength: number;
+  // Seconds the find added to the wave clock (0 = none, not shown).
+  bonusSeconds?: number;
 };
 
 type WordWaveScorePopupProps = {
@@ -32,8 +34,9 @@ type WordWaveScorePopupProps = {
   onDone: (key: string) => void;
 };
 
-// Fixed box the pill is centred in, so it can be placed by its centre.
-const BOX_WIDTH = 200;
+// Fixed box the pill is centred in, so it can be placed by its centre. Wide
+// enough for the longest pill (praise + points + time bonus).
+const BOX_WIDTH = 240;
 const BOX_HEIGHT = 32;
 const DURATION_MS = 1000;
 
@@ -98,6 +101,14 @@ const WordWaveScorePopup: React.FC<WordWaveScorePopupProps> = ({
         <Text allowFontScaling={false} style={styles.points}>
           +{item.points}
         </Text>
+        {Boolean(item.bonusSeconds) && (
+          <>
+            <View style={styles.divider} />
+            <Text allowFontScaling={false} style={styles.bonus}>
+              +{item.bonusSeconds}s
+            </Text>
+          </>
+        )}
       </View>
     </Animated.View>
   );
@@ -134,6 +145,11 @@ const styles = StyleSheet.create({
   },
   points: {
     color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  bonus: {
+    color: '#FFE08A',
     fontSize: 15,
     fontWeight: '900',
   },

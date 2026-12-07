@@ -1,21 +1,33 @@
-import {WORD_WAVE_COMMON_WORDS} from '~/data/wordWaveWords';
+import {WORD_WAVE_COMMON_WORDS, WORD_WAVE_WORDS} from '~/data/wordWaveWords';
 
 export const WORD_WAVE_SIZE = 7;
 export const WORD_WAVE_MIN_WORD_LENGTH = 3;
 const WORD_WAVE_PLANNED_MIN_WORD_LENGTH = 4;
 const WORD_WAVE_PLAYABLE_MIN_WORD_LENGTH = 4;
 const WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH = 6;
-// Below this many playable (4-6 letter) words, the fast refill is treated as a
-// near dead-end and escalated to the full spread-aware refill so the player is
-// never handed a starved grid.
-const WORD_WAVE_MIN_PLAYABLE_AFTER_REFILL = 4;
 // When the findable words span fewer than this many distinct 3x3 zones they are
 // clustered in one part of the board; the fast refill rerolls to spread them.
 const WORD_WAVE_MIN_SPREAD_AFTER_REFILL = 3;
 // Upper bound on how many times a single word-clear rerolls the cheap fast
 // refill looking for a healthier board. Kept small so even the worst beat stays
 // frame-affordable — we never fall back to the heavy deep refill inline.
-const WORD_WAVE_FAST_REFILL_MAX_TRIES = 8;
+const WORD_WAVE_FAST_REFILL_MAX_TRIES = 16;
+// Word supply: after every refill / row drop the board should offer at least
+// this many fresh (not yet used) words, and a brand-new board this many.
+const WORD_WAVE_TARGET_AVAILABLE_WORDS = 6;
+const WORD_WAVE_TARGET_INITIAL_WORDS = 10;
+// How many recently injected words are kept out of the next injections, so the
+// same handful of words doesn't keep coming back.
+const WORD_WAVE_RECENT_WORD_MEMORY = 60;
+// Extra seconds on the wave clock per found word, by length, and the most a
+// single wave can be extended (so every run still ends).
+const WORD_WAVE_TIME_BONUS_BY_LENGTH: Record<number, number> = {
+  4: 1,
+  5: 2,
+  6: 3,
+  7: 4,
+};
+export const WORD_WAVE_MAX_BONUS_SECONDS_PER_WAVE = 6;
 
 export type WordWaveTile = {
   id: string;
@@ -120,14 +132,21 @@ const isPlayableWordWaveWord = (word: string) =>
   word.length <= WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH &&
   !WORD_WAVE_AWKWARD_WORDS.has(word);
 
-// Word Wave should feel like finding clear human words, not Scrabble leftovers.
-// The broader WORD_WAVE_WORDS list remains available as source data, but this
-// mode currently generates, displays, and validates only the stricter playable
-// set.
+// Two tiers. The puzzle THINKS in well-known 4-6 letter words (WORD_BANK drives
+// seeding, injection, hints and the word-supply guarantee), so everything it
+// shows is a word players know. It ACCEPTS any real 4-7 letter dictionary word
+// the player finds (VALIDATION_WORDS), so a legitimate find is never rejected.
 const WORD_BANK = toWordBank(WORD_WAVE_COMMON_WORDS).filter(
   isPlayableWordWaveWord,
 );
-const VALIDATION_WORDS = new Set(WORD_BANK);
+const VALIDATION_WORDS = new Set([
+  ...WORD_BANK,
+  ...toWordBank(WORD_WAVE_WORDS).filter(
+    word =>
+      word.length >= WORD_WAVE_PLAYABLE_MIN_WORD_LENGTH &&
+      !WORD_WAVE_AWKWARD_WORDS.has(word),
+  ),
+]);
 
 const SEED_WORDS = WORD_BANK;
 const WORDS_BY_LENGTH = WORD_BANK.reduce((groups, word) => {
@@ -138,6 +157,119 @@ const WORDS_BY_LENGTH = WORD_BANK.reduce((groups, word) => {
 
   return groups;
 }, new Map<number, string[]>());
+
+// PATTERN_INDEX.get(length)[index].get(letter) lists every bank word of that
+// length with that letter at that index. Lets the injector find words that fit
+// the letters already on the board without scanning the whole bank.
+const PATTERN_INDEX = new Map<number, Map<string, string[]>[]>();
+
+WORDS_BY_LENGTH.forEach((words, length) => {
+  const byIndex = Array.from({length}, () => new Map<string, string[]>());
+
+  words.forEach(word => {
+    for (let index = 0; index < length; index += 1) {
+      const list = byIndex[index].get(word[index]) ?? [];
+
+      list.push(word);
+      byIndex[index].set(word[index], list);
+    }
+  });
+  PATTERN_INDEX.set(length, byIndex);
+});
+
+const SAMPLE_STRIDES = [7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53];
+
+// Up to `limit` bank words matching `pattern` (null = any letter), visited in a
+// random order (random start + random coprime stride) so every fitting word has
+// an equal chance — not just the alphabetically first few.
+const findMatchingWords = (
+  pattern: (string | null)[],
+  limit: number,
+  exclude?: Set<string>,
+) => {
+  const byIndex = PATTERN_INDEX.get(pattern.length);
+  let candidates = WORDS_BY_LENGTH.get(pattern.length);
+
+  if (!byIndex || !candidates) {
+    return [];
+  }
+
+  for (let index = 0; index < pattern.length; index += 1) {
+    const letter = pattern[index];
+
+    if (letter) {
+      const list = byIndex[index].get(letter) ?? [];
+
+      if (list.length < candidates.length) {
+        candidates = list;
+      }
+    }
+  }
+
+  const total = candidates.length;
+  const matches: string[] = [];
+
+  if (total === 0) {
+    return matches;
+  }
+
+  const strides = SAMPLE_STRIDES.filter(stride => total % stride !== 0);
+  const stride =
+    total > 1 && strides.length > 0
+      ? strides[Math.floor(Math.random() * strides.length)]
+      : 1;
+  const start = Math.floor(Math.random() * total);
+
+  for (let step = 0; step < total && matches.length < limit; step += 1) {
+    const word = candidates[(start + step * stride) % total];
+
+    if (exclude?.has(word)) {
+      continue;
+    }
+
+    let fits = true;
+
+    for (let index = 0; index < pattern.length; index += 1) {
+      const letter = pattern[index];
+
+      if (letter && word[index] !== letter) {
+        fits = false;
+        break;
+      }
+    }
+
+    if (fits) {
+      matches.push(word);
+    }
+  }
+
+  return matches;
+};
+
+// Words injected lately. Kept out of upcoming injections for variety.
+const recentInjectedWords: string[] = [];
+const recentInjectedSet = new Set<string>();
+
+const rememberInjectedWord = (word: string) => {
+  if (recentInjectedSet.has(word)) {
+    return;
+  }
+
+  recentInjectedWords.push(word);
+  recentInjectedSet.add(word);
+
+  if (recentInjectedWords.length > WORD_WAVE_RECENT_WORD_MEMORY) {
+    recentInjectedSet.delete(recentInjectedWords.shift() as string);
+  }
+};
+
+const getInjectionExclusions = (exclude?: Set<string>) =>
+  exclude && exclude.size > 0
+    ? new Set([...recentInjectedSet, ...exclude])
+    : recentInjectedSet;
+
+export const getWordWaveTimeBonus = (wordLength: number) =>
+  WORD_WAVE_TIME_BONUS_BY_LENGTH[Math.min(7, wordLength)] ?? 0;
 
 const LETTER_BAG = 'EEEEEEEEAAAARRRIIIOOOTTNNSSLLCCDDPPMMGGUUBBFFHHWWYYVK';
 const MAX_WORD_LENGTH = Math.max(...WORD_BANK.map(word => word.length));
@@ -341,16 +473,30 @@ const placeWord = (
   });
 };
 
-const tryPlaceWordAnywhere = (slots: BoardSlots, word: string) => {
-  const placements = shuffle(
-    Array.from({length: WORD_WAVE_SIZE}, (_, row) =>
-      Array.from({length: WORD_WAVE_SIZE}, (__, col) =>
-        WORD_WAVE_DIRECTIONS.map(direction => ({row, col, direction})),
-      ).flat(),
-    ).flat(),
-  );
+const ALL_PLACEMENTS = Array.from({length: WORD_WAVE_SIZE}, (_, row) =>
+  Array.from({length: WORD_WAVE_SIZE}, (__, col) =>
+    WORD_WAVE_DIRECTIONS.map(direction => ({row, col, direction})),
+  ).flat(),
+).flat();
+const PLACEMENT_STRIDES = SAMPLE_STRIDES.filter(
+  stride => ALL_PLACEMENTS.length % stride !== 0,
+);
 
-  for (const placement of placements) {
+// Every cell x direction once, in a random order, without allocating a
+// shuffled copy per word (this runs hundreds of times per board).
+function* randomPlacements() {
+  const total = ALL_PLACEMENTS.length;
+  const stride =
+    PLACEMENT_STRIDES[Math.floor(Math.random() * PLACEMENT_STRIDES.length)];
+  const start = Math.floor(Math.random() * total);
+
+  for (let step = 0; step < total; step += 1) {
+    yield ALL_PLACEMENTS[(start + step * stride) % total];
+  }
+}
+
+const tryPlaceWordAnywhere = (slots: BoardSlots, word: string) => {
+  for (const placement of randomPlacements()) {
     const path = getPathForWordPlacement(
       placement.row,
       placement.col,
@@ -367,23 +513,26 @@ const tryPlaceWordAnywhere = (slots: BoardSlots, word: string) => {
   return false;
 };
 
-const createSeededBoard = () => {
+const createSeededBoard = (excludeWords?: Set<string>) => {
   const slots: BoardSlots = Array.from({length: WORD_WAVE_SIZE}, () =>
     Array.from({length: WORD_WAVE_SIZE}, () => null),
   );
   let placed = 0;
   let attempts = 0;
 
-  // SEED_WORDS can hold tens of thousands of entries, so iterate a shuffled
-  // stream and stop as soon as the board is seeded (or we've tried enough
-  // candidates). Without the caps, a full board turns every remaining word into
-  // a failing full-board placement search and board creation grinds to a halt.
-  for (const word of shuffle(SEED_WORDS)) {
-    if (placed >= 14 || attempts >= 300) {
-      break;
-    }
+  // SEED_WORDS holds thousands of entries, so sample random words (no full
+  // shuffle per board) and stop as soon as the board is seeded or we've tried
+  // enough candidates. Without the caps, a full board turns every remaining
+  // word into a failing full-board placement search and creation grinds to a
+  // halt.
+  while (placed < 14 && attempts < 300) {
+    const word = SEED_WORDS[Math.floor(Math.random() * SEED_WORDS.length)];
 
     attempts += 1;
+
+    if (excludeWords?.has(word)) {
+      continue;
+    }
 
     if (tryPlaceWordAnywhere(slots, word)) {
       placed += 1;
@@ -393,25 +542,52 @@ const createSeededBoard = () => {
   return fillRandomSlots(slots);
 };
 
-export const createWordWaveBoard = (): WordWaveBoard => {
-  let bestBoard = createSeededBoard();
-  let bestScore = scoreWordWaveBoard(bestBoard).score;
+// Fresh (not yet used) playable words on the board, one entry per word.
+const getAvailableWords = (moves: WordWaveMove[], excludeWords?: Set<string>) =>
+  getUniqueMovesByWord(moves).filter(
+    move =>
+      move.word.length >= WORD_WAVE_PLAYABLE_MIN_WORD_LENGTH &&
+      move.word.length <= WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH &&
+      !excludeWords?.has(move.word),
+  );
 
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const board = createSeededBoard();
-    const score = scoreWordWaveBoard(board).score;
+export const countWordWaveAvailableWords = (
+  board: WordWaveBoard,
+  excludeWords?: Set<string>,
+) => getAvailableWords(findWordWaveMoves(board), excludeWords).length;
+
+// Builds a new board. `excludeWords` (words already used this game) are never
+// seeded and don't count towards the word supply, so a mid-game reshuffle still
+// hands the player plenty of fresh words.
+export const createWordWaveBoard = (
+  excludeWords?: Set<string>,
+): WordWaveBoard => {
+  let bestBoard: WordWaveBoard | undefined;
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const board = createSeededBoard(excludeWords);
+    const quality = scoreWordWaveBoard(board);
+    const available = getAvailableWords(quality.moves, excludeWords).length;
+    // Never prefer a board that starves the player over one that doesn't.
+    const score =
+      quality.score -
+      Math.max(0, WORD_WAVE_TARGET_INITIAL_WORDS - available) * 2000;
 
     if (score > bestScore) {
       bestBoard = board;
       bestScore = score;
     }
 
-    if (isBoardQualityPlayable(scoreWordWaveBoard(board))) {
+    if (
+      available >= WORD_WAVE_TARGET_INITIAL_WORDS &&
+      isBoardQualityPlayable(quality)
+    ) {
       return board;
     }
   }
 
-  return bestBoard;
+  return bestBoard as WordWaveBoard;
 };
 
 export const getWordFromPath = (
@@ -1027,34 +1203,25 @@ const getSmartInjectionOptions = (
   slots: BoardSlots,
   context: WordWaveScoreContext,
   limit = 96,
+  excludeWords?: Set<string>,
+  // Rescue mode: when the anchored injections can't keep the board supplied,
+  // allow words that sit mostly (or fully) in the fresh cells, anywhere.
+  relaxed = false,
 ) => {
   const options: WordWaveInjectionOption[] = [];
-  const getMatchingWordsForPath = (path: WordWavePosition[], length: number) => {
-    const matches: string[] = [];
-
-    for (const word of WORDS_BY_LENGTH.get(length) ?? []) {
-      if (
-        path.every((position, index) => {
-          const tile = slots[position.row][position.col];
-          return !tile || tile.letter === word[index];
-        })
-      ) {
-        matches.push(word);
-
-        if (matches.length >= 8) {
-          break;
-        }
-      }
-    }
-
-    return matches;
-  };
+  const exclusions = getInjectionExclusions(excludeWords);
+  const getMatchingWordsForPath = (path: WordWavePosition[]) =>
+    findMatchingWords(
+      path.map(position => slots[position.row][position.col]?.letter ?? null),
+      relaxed ? 4 : 3,
+      exclusions,
+    );
 
   for (let row = 0; row < WORD_WAVE_SIZE; row += 1) {
     for (let col = 0; col < WORD_WAVE_SIZE; col += 1) {
       for (const direction of WORD_WAVE_DIRECTIONS) {
         for (
-          let length = WORD_WAVE_SIZE;
+          let length = WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH;
           length >= WORD_WAVE_PLANNED_MIN_WORD_LENGTH;
           length -= 1
         ) {
@@ -1070,19 +1237,21 @@ const getSmartInjectionOptions = (
 
           if (
             freshCells === 0 ||
-            existingCells === 0 ||
-            // Reject placements that would drop a near-complete new word into the
-            // gap. Requiring the fresh cells to stay close to the existing ones
-            // (at most one more) keeps the injected word anchored to the board
-            // the player already sees, so refills read as harder puzzles rather
-            // than free words appearing in the just-cleared cells.
-            freshCells - existingCells >= 2 ||
-            !path.some(position => position.row >= 3)
+            (!relaxed &&
+              (existingCells === 0 ||
+                // Reject placements that would drop a near-complete new word
+                // into the gap. Requiring the fresh cells to stay close to the
+                // existing ones (at most one more) keeps the injected word
+                // anchored to the board the player already sees, so refills
+                // read as harder puzzles rather than free words appearing in
+                // the just-cleared cells.
+                freshCells - existingCells >= 2 ||
+                !path.some(position => position.row >= 3)))
           ) {
             continue;
           }
 
-          const matchingWords = getMatchingWordsForPath(path, length);
+          const matchingWords = getMatchingWordsForPath(path);
 
           matchingWords.forEach(word => {
             const option = {word, path};
@@ -1581,27 +1750,121 @@ export const refillWordWaveBoard = (
   };
 };
 
+type WordSupplySummary = {count: number; spread: number};
+
+const summarizeWordSupply = (
+  moves: WordWaveMove[],
+  excludeWords?: Set<string>,
+): WordSupplySummary => {
+  const available = getAvailableWords(moves, excludeWords);
+
+  return {count: available.length, spread: getPlayableSpread(available)};
+};
+
+// Each extra word counts, but past the target a better spread matters more
+// than piling on words.
+const getWordSupplyScore = ({count, spread}: WordSupplySummary) =>
+  Math.min(count, WORD_WAVE_TARGET_AVAILABLE_WORDS) * 100 +
+  count * 12 +
+  spread * 6;
+
+const isWordSupplyHealthy = ({count, spread}: WordSupplySummary) =>
+  count >= WORD_WAVE_TARGET_AVAILABLE_WORDS &&
+  spread >= WORD_WAVE_MIN_SPREAD_AFTER_REFILL;
+
+// Fills the empty slots so the player always has fresh words to find. Rolls
+// cheap candidates (anchored injection + random fill, one move search each)
+// until one supplies the target number of UNUSED words spread over the board.
+// If the anchored injections can't get there, the second half of the rolls
+// switches to a rescue pass that may drop easier words into the gap — a gift
+// word beats a starved board. New words that end up on the board are
+// remembered so the next refills pick different ones.
+const supplyFreshSlots = (
+  slots: BoardSlots,
+  context: WordWaveScoreContext,
+  previousBoard: WordWaveBoard,
+  excludeWords?: Set<string>,
+) => {
+  const anchoredOptions = getSmartInjectionOptions(
+    slots,
+    context,
+    24,
+    excludeWords,
+  );
+  let rescueOptions: WordWaveInjectionOption[] | undefined;
+  let best:
+    | {board: WordWaveBoard; moves: WordWaveMove[]; summary: WordSupplySummary}
+    | undefined;
+  let attempts = 0;
+
+  for (let tries = 0; tries < WORD_WAVE_FAST_REFILL_MAX_TRIES; tries += 1) {
+    const needsRescue =
+      best !== undefined &&
+      tries >= 4 &&
+      best.summary.count < WORD_WAVE_TARGET_AVAILABLE_WORDS;
+
+    if (needsRescue && !rescueOptions) {
+      rescueOptions = getSmartInjectionOptions(
+        slots,
+        context,
+        32,
+        excludeWords,
+        true,
+      );
+    }
+
+    const options = needsRescue && rescueOptions ? rescueOptions : anchoredOptions;
+    const candidateSlots =
+      options.length > 0
+        ? createSmartCandidateSlots(slots, options, needsRescue ? 6 : 4)
+        : cloneSlots(slots);
+    const board = fillRandomSlots(candidateSlots);
+    const moves = findWordWaveMoves(board);
+    const summary = summarizeWordSupply(moves, excludeWords);
+
+    attempts += 1;
+
+    if (!best || getWordSupplyScore(summary) > getWordSupplyScore(best.summary)) {
+      best = {board, moves, summary};
+    }
+
+    if (isWordSupplyHealthy(summary)) {
+      break;
+    }
+  }
+
+  const chosen = best as NonNullable<typeof best>;
+  const previousWords = new Set(
+    findWordWaveMoves(previousBoard).map(move => move.word),
+  );
+
+  getAvailableWords(chosen.moves, excludeWords).forEach(move => {
+    if (!previousWords.has(move.word)) {
+      rememberInjectedWord(move.word);
+    }
+  });
+
+  return {board: chosen.board, moves: chosen.moves, attempts};
+};
+
 const refillWordWaveBoardFast = (
   board: WordWaveBoard,
   removedPath: WordWavePosition[],
+  excludeWords?: Set<string>,
 ): WordWaveRefillResult => {
   const collapsedSlots = createCollapsedSlots(board, removedPath);
   const scoreContext = getRefillScoreContext(collapsedSlots, removedPath);
-  const injectionOptions = getSmartInjectionOptions(
+  const supplied = supplyFreshSlots(
     collapsedSlots,
     scoreContext,
-    18,
+    board,
+    excludeWords,
   );
-  const slots =
-    injectionOptions.length > 0
-      ? createSmartCandidateSlots(collapsedSlots, injectionOptions, 3)
-      : cloneSlots(collapsedSlots);
-  const nextBoard = fillRandomSlots(slots);
 
   return {
-    board: nextBoard,
-    moves: findWordWaveMoves(nextBoard),
-    attempts: 1,
+    board: supplied.board,
+    moves: supplied.moves,
+    attempts: supplied.attempts,
     repairedCount: 0,
   };
 };
@@ -1628,7 +1891,7 @@ const getTimedTopRowHints = (board: WordWaveBoard) => {
       {dx: 1, dy: 1},
     ]) {
       for (
-        let length = WORD_WAVE_SIZE;
+        let length = WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH;
         length >= WORD_WAVE_PLANNED_MIN_WORD_LENGTH;
         length -= 1
       ) {
@@ -1638,22 +1901,22 @@ const getTimedTopRowHints = (board: WordWaveBoard) => {
           continue;
         }
 
-        for (const word of WORDS_BY_LENGTH.get(length) ?? []) {
-          if (
-            path.every((position, index) => {
-              const tile = shiftedSlots[position.row][position.col];
-              return !tile || tile.letter === word[index];
-            })
-          ) {
-            hints.push({
-              col,
-              letter: word[0],
-              score:
-                word.length * word.length +
-                (isDiagonalDirection(direction) ? 8 : 4),
-            });
-            break;
-          }
+        const [word] = findMatchingWords(
+          path.map(
+            position => shiftedSlots[position.row][position.col]?.letter ?? null,
+          ),
+          1,
+          recentInjectedSet,
+        );
+
+        if (word) {
+          hints.push({
+            col,
+            letter: word[0],
+            score:
+              word.length * word.length +
+              (isDiagonalDirection(direction) ? 8 : 4),
+          });
         }
       }
     }
@@ -1700,8 +1963,25 @@ const createSmartTimedTopRow = (board: WordWaveBoard) => {
   return bestBoard;
 };
 
-export const applyWordWaveTimedRowDrop = (board: WordWaveBoard) =>
-  createSmartTimedTopRow(board);
+// A new row arrives on top and everything shifts down one row. The new row is
+// filled by the same word-supply routine as a refill, so the drop can't leave
+// the player with nothing (or only used words) to find.
+export const applyWordWaveTimedRowDrop = (
+  board: WordWaveBoard,
+  excludeWords?: Set<string>,
+): WordWaveBoard => {
+  const shiftedSlots: BoardSlots = [
+    Array.from({length: WORD_WAVE_SIZE}, () => null),
+    ...board.slice(0, WORD_WAVE_SIZE - 1),
+  ];
+
+  return supplyFreshSlots(
+    shiftedSlots,
+    {freshPositions: getFreshPositions(shiftedSlots)},
+    board,
+    excludeWords,
+  ).board;
+};
 
 // Rows shown under the water before any real row has sunk. They are scenery
 // only: never part of the playable board, never searched for words.
@@ -1721,63 +2001,25 @@ export const getWordWavePressureValue = (wordLength: number) =>
 const getPlayableSpread = (moves: WordWaveMove[]) =>
   new Set(moves.flatMap(move => move.path.map(getLocationBucketKey))).size;
 
-// Summarizes a refilled board straight from the moves the fast refill already
-// computed (no extra findWordWaveMoves pass): how many playable words there are
-// and how far they spread. Cheap enough to run on every reroll candidate.
-const summarizeRefillPlayability = (moves: WordWaveMove[]) => {
-  const playable = getUniqueMovesByWord(moves).filter(
-    move =>
-      move.word.length >= WORD_WAVE_PLAYABLE_MIN_WORD_LENGTH &&
-      move.word.length <= WORD_WAVE_PLAYABLE_MAX_WORD_LENGTH,
-  );
-
-  return {count: playable.length, spread: getPlayableSpread(playable)};
-};
-
-const getRefillHealthScore = (summary: {count: number; spread: number}) =>
-  summary.count * 100 + summary.spread * 6;
-
+// Clears a found word and refills the board. `excludeWords` are the words the
+// player already used this game: they can't be found again, so they are never
+// injected and don't count towards the fresh-word supply. The refill is a
+// handful of cheap rolls (see supplyFreshSlots), never the heavy deep refill,
+// so it stays frame-affordable inline.
 export const applyWordWaveTimedSelectionFast = (
   board: WordWaveBoard,
   path: WordWavePosition[],
   wordLength: number,
+  excludeWords?: Set<string>,
 ): WordWaveTimedSelectionResult => {
-  let best = refillWordWaveBoardFast(board, path);
-  let bestSummary = summarizeRefillPlayability(best.moves);
-  let refillAttempts = best.attempts;
-
-  // The fast refill is a single injection + random fill with no candidate
-  // selection, so it can occasionally leave the player almost nothing to find,
-  // or with every findable word clustered in one corner. Rather than escalate to
-  // the heavy deep refill (dozens of fully rescored candidates — enough to
-  // stutter the game when run inline), reroll the CHEAP fast refill a bounded
-  // number of times and keep the richest, best-spread result. A healthy first
-  // roll skips the loop entirely, so normal play keeps its original cost; only
-  // the rare thin/clustered beat pays for a few extra rerolls, all frame-cheap.
-  for (
-    let tries = 1;
-    tries < WORD_WAVE_FAST_REFILL_MAX_TRIES &&
-    (bestSummary.count < WORD_WAVE_MIN_PLAYABLE_AFTER_REFILL ||
-      bestSummary.spread < WORD_WAVE_MIN_SPREAD_AFTER_REFILL);
-    tries += 1
-  ) {
-    const candidate = refillWordWaveBoardFast(board, path);
-    const candidateSummary = summarizeRefillPlayability(candidate.moves);
-
-    refillAttempts += candidate.attempts;
-
-    if (getRefillHealthScore(candidateSummary) > getRefillHealthScore(bestSummary)) {
-      best = candidate;
-      bestSummary = candidateSummary;
-    }
-  }
+  const refill = refillWordWaveBoardFast(board, path, excludeWords);
 
   return {
-    board: best.board,
+    board: refill.board,
     repairedCount: 0,
     pressureScore: getWordWavePressureValue(wordLength),
     arcadeScore: getWordWaveArcadeScore(wordLength),
-    refillAttempts,
+    refillAttempts: refill.attempts,
   };
 };
 

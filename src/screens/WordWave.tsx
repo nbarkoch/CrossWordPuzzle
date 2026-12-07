@@ -56,7 +56,9 @@ import {
   getWordWaveArcadeScore,
   getWordWaveMoveScore,
   getWordWaveSelectionPath,
+  getWordWaveTimeBonus,
   pathContainsPosition,
+  WORD_WAVE_MAX_BONUS_SECONDS_PER_WAVE,
   WORD_WAVE_SIZE,
   WordWaveBoard,
   WordWavePosition,
@@ -138,6 +140,8 @@ const TILE_SPAWN_STACK_DELAY_MS = 42;
 // Delay between each letter's reveal burst, ordered by its position in the word.
 const TILE_REMOVE_STAGGER_MS = 20;
 const WORD_WAVE_DROP_INPUT_GRACE_MS = 120;
+// How long the "Shuffling..." overlay shows before a dead board is replaced.
+const WORD_WAVE_RESHUFFLE_MS = 700;
 const WORD_WAVE_PENDING_DROP_PENALTY = 2;
 const BACKDROP_TOP = '#46199E';
 const BACKDROP_COLORS = [
@@ -399,6 +403,13 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   // Words found so far in the current wave; drives the combo chime's pitch.
   const waveComboRef = useRef(0);
   const isResolvingRef = useRef(false);
+  // Seconds of time bonus already granted this wave (capped per wave).
+  const waveBonusRef = useRef(0);
+  // A board with no words left is swapped for a new one behind a short
+  // "Shuffling..." overlay; the drop timer and touches hold meanwhile.
+  const [isReshuffling, setIsReshuffling] = useState(false);
+  const isReshufflingRef = useRef(false);
+  const reshuffleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The drop timer holds while the settings dialog is open.
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const isSettingsOpenRef = useRef(false);
@@ -483,6 +494,9 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     () => new Set(foundWords.map(item => item.word)),
     [foundWords],
   );
+  // For callbacks that build boards: used words are never injected again.
+  const usedWordsRef = useRef(usedWords);
+  usedWordsRef.current = usedWords;
   const selectedWord = useMemo(
     () => getWordFromPath(board, selection),
     [board, selection],
@@ -576,6 +590,13 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     runStateRef.current = 'ready';
     currentWaveRef.current = 1;
     waveComboRef.current = 0;
+    waveBonusRef.current = 0;
+    if (reshuffleTimerRef.current) {
+      clearTimeout(reshuffleTimerRef.current);
+      reshuffleTimerRef.current = null;
+    }
+    isReshufflingRef.current = false;
+    setIsReshuffling(false);
     pendingRowDropRef.current = false;
     isDraggingRef.current = false;
     isResolvingRef.current = false;
@@ -669,7 +690,10 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setHiddenTileIds(new Set());
     setTiles(currentTiles => {
       const currentBoard = currentTiles.slice(0, WORD_WAVE_SIZE);
-      const nextBoard = applyWordWaveTimedRowDrop(currentBoard);
+      const nextBoard = applyWordWaveTimedRowDrop(
+        currentBoard,
+        usedWordsRef.current,
+      );
       newTileSpawnPositionsRef.current = getNewTileSpawnPositions(
         currentBoard,
         nextBoard,
@@ -685,6 +709,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     });
     currentWaveRef.current += 1;
     waveComboRef.current = 0;
+    waveBonusRef.current = 0;
     setCurrentWave(currentWaveRef.current);
   }, [endRun]);
 
@@ -757,6 +782,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       if (
         runStateRef.current !== 'playing' ||
         isResolvingRef.current ||
+        isReshufflingRef.current ||
         isSettingsOpenRef.current
       ) {
         return;
@@ -808,9 +834,52 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       if (pendingDropTimerRef.current) {
         clearTimeout(pendingDropTimerRef.current);
       }
+      if (reshuffleTimerRef.current) {
+        clearTimeout(reshuffleTimerRef.current);
+      }
     },
     [],
   );
+
+  // Safety net: the engine keeps the board supplied, but if a board ever runs
+  // out of fresh words, show "Shuffling..." and replace the whole board with a
+  // new one (built without the words already used) so play never stalls.
+  useEffect(() => {
+    if (
+      runState !== 'playing' ||
+      isBoardLoading ||
+      isResolving ||
+      isReshufflingRef.current ||
+      board.length === 0 ||
+      visibleWords.length > 0
+    ) {
+      return;
+    }
+
+    isReshufflingRef.current = true;
+    setIsReshuffling(true);
+    isDraggingRef.current = false;
+    startPositionRef.current = null;
+    selectionRef.current = [];
+    setSelection([]);
+
+    reshuffleTimerRef.current = setTimeout(() => {
+      reshuffleTimerRef.current = null;
+      setTiles(currentTiles => {
+        const currentBoard = currentTiles.slice(0, WORD_WAVE_SIZE);
+        const nextBoard = createWordWaveBoard(usedWordsRef.current);
+
+        newTileSpawnPositionsRef.current = getNewTileSpawnPositions(
+          currentBoard,
+          nextBoard,
+        );
+
+        return [...nextBoard, ...currentTiles.slice(WORD_WAVE_SIZE)];
+      });
+      isReshufflingRef.current = false;
+      setIsReshuffling(false);
+    }, WORD_WAVE_RESHUFFLE_MS);
+  }, [board, isBoardLoading, isResolving, runState, visibleWords]);
 
   const resolveWordSelection = () => {
     const move = getMoveForPath(board, selectionRef.current);
@@ -829,6 +898,26 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     playOnce(BUBBLE_GOOD_SOUND, {rate: getComboRate(waveComboRef.current)});
     waveComboRef.current += 1;
     vibrateConfirm();
+
+    // Time bonus: longer words buy more time before the next row drops. Capped
+    // per wave and by the full clock, so the run still always moves on. Once
+    // the drop is already due, a find no longer pushes it back.
+    const bonusSeconds = pendingRowDropRef.current
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            getWordWaveTimeBonus(move.word.length),
+            WORD_WAVE_MAX_BONUS_SECONDS_PER_WAVE - waveBonusRef.current,
+            WORD_WAVE_ROW_DROP_SECONDS - dropSecondsLeftRef.current,
+          ),
+        );
+
+    if (bonusSeconds > 0) {
+      waveBonusRef.current += bonusSeconds;
+      dropSecondsLeftRef.current += bonusSeconds;
+      setDropSecondsLeft(dropSecondsLeftRef.current);
+    }
 
     // Fire a staggered reveal burst over each letter, in word order. These play
     // on an independent overlay layer, so the board can refill right away
@@ -858,6 +947,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
         y: centre.y / move.path.length,
         points: getWordWaveArcadeScore(move.word.length),
         wordLength: move.word.length,
+        bonusSeconds,
       },
     ]);
     setHiddenTileIds(
@@ -869,10 +959,15 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
     requestAnimationFrame(() => {
       resolveTimerRef.current = setTimeout(() => {
+        const excludeWords = new Set(usedWordsRef.current);
+
+        excludeWords.add(move.word);
+
         const wordResult = applyWordWaveTimedSelectionFast(
           board,
           move.path,
           move.word.length,
+          excludeWords,
         );
 
         newTileSpawnPositionsRef.current = getNewTileSpawnPositions(
@@ -1092,6 +1187,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               onStartShouldSetResponder={() => {
                 if (
                   isResolvingRef.current ||
+                  isReshufflingRef.current ||
                   runStateRef.current !== 'playing'
                 ) {
                   return false;
@@ -1104,6 +1200,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
               onTouchStart={() => {
                 if (
                   !isResolvingRef.current &&
+                  !isReshufflingRef.current &&
                   runStateRef.current === 'playing'
                 ) {
                   isDraggingRef.current = true;
@@ -1145,11 +1242,13 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
                 />
               ))}
             </View>
-            {isBoardLoading && (
+            {(isBoardLoading || isReshuffling) && (
               <View
                 style={[styles.boardLoadingOverlay, {height: boardSize}]}
                 pointerEvents="none">
-                <LoadingAnimation />
+                <LoadingAnimation
+                  label={isReshuffling ? 'Shuffling...' : undefined}
+                />
               </View>
             )}
           </View>
