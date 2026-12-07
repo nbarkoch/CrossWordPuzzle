@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import {BannerAd, BannerAdSize, TestIds} from 'react-native-google-mobile-ads';
 import {useContentInsets, useContentWidth} from '~/utils/safeLayout';
 
@@ -11,6 +11,8 @@ const AdBanner = ({}: AdBannerProps) => {
   const contentWidth = useContentWidth();
   const adUnitId = __DEV__
     ? TestIds.BANNER
+    : Platform.OS === 'android'
+    ? 'ca-app-pub-3655197897637289/6766541011'
     : 'ca-app-pub-3655197897637289/5393134387';
 
   return (
