@@ -64,3 +64,6 @@ yarn-error.log
 
 # testing
 /coverage
+
+# Release bundles from scripts/build-aab.sh
+/dist/

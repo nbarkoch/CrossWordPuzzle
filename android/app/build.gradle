@@ -100,15 +100,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Upload key for Google Play. Values live in ~/.gradle/gradle.properties,
+        // never in the repo. Without them, release falls back to the debug key.
+        if (project.hasProperty('WORDWAVE_UPLOAD_STORE_FILE')) {
+            release {
+                storeFile file(WORDWAVE_UPLOAD_STORE_FILE)
+                storePassword WORDWAVE_UPLOAD_STORE_PASSWORD
+                keyAlias WORDWAVE_UPLOAD_KEY_ALIAS
+                keyPassword WORDWAVE_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig project.hasProperty('WORDWAVE_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
