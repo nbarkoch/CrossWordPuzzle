@@ -6,6 +6,8 @@
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "build:aab": "bash scripts/build-aab.sh",
+    "version": "bash scripts/version.sh print",
+    "version:bump": "bash scripts/version.sh bump --print",
     "start": "react-native start",
     "test": "jest",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
