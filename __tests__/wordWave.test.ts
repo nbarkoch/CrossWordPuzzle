@@ -156,18 +156,18 @@ it('finds only straight selectable word wave moves', () => {
 it('uses a readable 4-6 letter word wave dictionary', () => {
   const dictionary = getWordWaveDictionary();
 
-  expect(dictionary.length).toBeGreaterThan(9000);
+  expect(dictionary.length).toBeGreaterThan(5000);
   expect(dictionary.every(word => word.length >= 4 && word.length <= 6)).toBe(
     true,
   );
   expect(dictionary.filter(word => word.length === 4).length).toBeGreaterThan(
-    1500,
+    1200,
   );
   expect(dictionary.filter(word => word.length === 5).length).toBeGreaterThan(
-    2800,
+    1800,
   );
   expect(dictionary.filter(word => word.length === 6).length).toBeGreaterThan(
-    4200,
+    2100,
   );
   expect(dictionary).toEqual(
     expect.arrayContaining([
@@ -176,7 +176,7 @@ it('uses a readable 4-6 letter word wave dictionary', () => {
       'CATS',
       'BETTER',
       'SHRUB',
-      'LENTIL',
+      'PIZZA',
       'EMAIL',
       'ONLINE',
     ]),
@@ -196,11 +196,21 @@ it('uses a readable 4-6 letter word wave dictionary', () => {
       'DILDO',
       'SEXY',
       'NUDE',
+      // Odd inflections and archaic forms of common words.
+      'HAST',
+      'OOHED',
+      'GAOL',
+      'HORSED',
+      'PEACES',
+      'JOHN',
     ]),
   );
+  // Ordered most familiar first.
+  expect(dictionary.indexOf('HOME')).toBeLessThan(dictionary.indexOf('SHRUB'));
+  expect(dictionary.indexOf('WATER')).toBeLessThan(200);
 });
 
-it('accepts any real 4-7 letter word the player finds', () => {
+it('accepts any real 3-7 letter word the player finds', () => {
   const rowBoard = (letters: string) => [
     letters.split('').map((letter, col) => ({id: `t${col}`, letter})),
   ];
@@ -210,9 +220,11 @@ it('accepts any real 4-7 letter word the player finds', () => {
   // Not generation words, but real words: KITCHEN (7 letters), AALII (rare).
   expect(getMoveForPath(rowBoard('KITCHEN'), rowPath(7))?.word).toBe('KITCHEN');
   expect(getMoveForPath(rowBoard('AALIIXX'), rowPath(5))?.word).toBe('AALII');
-  // Three-letter words stay out, as do non-words.
-  expect(getMoveForPath(rowBoard('CATXXXX'), rowPath(3))).toBeNull();
+  // Three-letter words count too (a bonus; the generator aims for 4+).
+  expect(getMoveForPath(rowBoard('CATXXXX'), rowPath(3))?.word).toBe('CAT');
+  // Non-words and 2-letter selections never do.
   expect(getMoveForPath(rowBoard('QXZVXXX'), rowPath(4))).toBeNull();
+  expect(getMoveForPath(rowBoard('ATXXXXX'), rowPath(2))).toBeNull();
 });
 
 it('keeps the player supplied with fresh words through a whole game', () => {
@@ -251,10 +263,75 @@ it('keeps the player supplied with fresh words through a whole game', () => {
 
   const sorted = [...available].sort((a, b) => a - b);
 
-  expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThanOrEqual(6);
+  expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThanOrEqual(7);
   expect(available.filter(count => count < 4).length).toBeLessThanOrEqual(
     Math.ceil(available.length * 0.05),
   );
+});
+
+it('keeps familiar words on the board and new words off the cleared lane', () => {
+  const dictionary = getWordWaveDictionary();
+  const rank = new Map(dictionary.map((word, index) => [word, index]));
+  const ranks: number[] = [];
+  let newWords = 0;
+  let gapWords = 0;
+
+  for (let game = 0; game < 6; game += 1) {
+    let board = createWordWaveBoard();
+    const used = new Set<string>();
+
+    for (let find = 0; find < 30; find += 1) {
+      const before = findWordWaveMoves(board);
+      const moves = before.filter(
+        move =>
+          move.word.length >= 4 && move.word.length <= 6 && !used.has(move.word),
+      );
+
+      if (moves.length === 0) {
+        board = createWordWaveBoard(used);
+        continue;
+      }
+
+      const move = moves[Math.floor(Math.random() * moves.length)];
+      const fresh = getFreshPositionsAfterClear(move.path);
+      const beforeWords = new Set(before.map(item => item.word));
+
+      used.add(move.word);
+      board = applyWordWaveTimedSelectionFast(
+        board,
+        move.path,
+        move.word.length,
+        used,
+      ).board;
+
+      getUniqueMovesByWord(findWordWaveMoves(board))
+        .filter(item => !used.has(item.word))
+        .forEach(item => {
+          ranks.push(rank.get(item.word) ?? dictionary.length);
+
+          if (beforeWords.has(item.word)) {
+            return;
+          }
+
+          newWords += 1;
+
+          const freshCount = getFreshOverlap(item, fresh);
+
+          // Half or more of the word sits in the just-dropped tiles: a new
+          // row / column handed out in the gap.
+          if (freshCount >= 2 && freshCount * 2 >= item.path.length) {
+            gapWords += 1;
+          }
+        });
+    }
+  }
+
+  const sortedRanks = [...ranks].sort((a, b) => a - b);
+
+  expect(sortedRanks[Math.floor(sortedRanks.length / 2)]).toBeLessThan(2500);
+  // (In simulation the previous refill put about a third of its new words
+  // on 2+ fresh tiles.)
+  expect(gapWords / newWords).toBeLessThan(0.3);
 });
 
 it('injects a varied mix of words, not the alphabetically first ones', () => {
