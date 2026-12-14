@@ -135,26 +135,12 @@ const WordWaveWater: React.FC<WordWaveWaterProps> = ({
   const bottomY = height + foamWidth * 3;
   const surfacePath = useDerivedValue(
     () =>
-      buildSurface(
-        FRONT_LAYER,
-        time.value,
-        baseY,
-        amplitude,
-        width,
-        bottomY,
-      ),
+      buildSurface(FRONT_LAYER, time.value, baseY, amplitude, width, bottomY),
     [baseY, amplitude, width, bottomY],
   );
   const backPath = useDerivedValue(
     () =>
-      buildSurface(
-        BACK_LAYER,
-        time.value,
-        baseY,
-        amplitude,
-        width,
-        bottomY,
-      ),
+      buildSurface(BACK_LAYER, time.value, baseY, amplitude, width, bottomY),
     [baseY, amplitude, width, bottomY],
   );
 
@@ -178,7 +164,7 @@ const WordWaveWater: React.FC<WordWaveWaterProps> = ({
         <LinearGradient
           start={vec(0, baseY - amplitude)}
           end={vec(0, baseY + amplitude * 1.5)}
-          colors={['#6bb1e399', '#73b4e200']}
+          colors={['#6bb1e356', '#73b4e2b4']}
         />
       </Path>
       <Path
@@ -194,8 +180,8 @@ const WordWaveWater: React.FC<WordWaveWaterProps> = ({
           start={vec(0, gradientTop)}
           end={vec(0, gradientBottom)}
           colors={[
-            '#8ee7ffdc',
-            '#4aa8ecf0',
+            '#8ee7fff1',
+            '#4aa8ecf7',
             '#305fc4fa',
             '#283ba6',
             DEEP_COLOR,
