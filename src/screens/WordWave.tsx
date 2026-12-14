@@ -41,9 +41,6 @@ import WordWaveRevealBurst, {
 } from '~/components/WordWaveRevealBurst';
 import WordWaveHud from '~/components/WordWaveHud';
 import WordWaveSelectionPreview from '~/components/WordWaveSelectionPreview';
-import WordWaveScorePopup, {
-  ScorePopupItem,
-} from '~/components/WordWaveScorePopup';
 import {RootStackParamList} from './Navigation';
 import {
   applyWordWaveTimedRowDrop,
@@ -402,7 +399,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   // Reveal bursts play on their own overlay layer so the board can refill while
   // each letter's burst finishes, staggered by its position in the word.
   const [revealBursts, setRevealBursts] = useState<RevealBurstItem[]>([]);
-  const [scorePopups, setScorePopups] = useState<ScorePopupItem[]>([]);
   const [pendingRowDrop, setPendingRowDrop] = useState(false);
   const runStateRef = useRef<WordWaveRunState>('ready');
   const currentWaveRef = useRef(1);
@@ -630,7 +626,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     setIsResolving(false);
     setHiddenTileIds(new Set());
     setRevealBursts([]);
-    setScorePopups([]);
     setPendingRowDrop(false);
     setIsNewBest(false);
   }, []);
@@ -953,24 +948,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
         delay: index * TILE_REMOVE_STAGGER_MS,
       })),
     ]);
-    const centre = move.path.reduce(
-      (sum, position) => ({
-        x: sum.x + (position.col + 0.5) * cellSize,
-        y: sum.y + (position.row + 0.5) * cellSize,
-      }),
-      {x: 0, y: 0},
-    );
-    setScorePopups(prev => [
-      ...prev,
-      {
-        key: `popup:${revealStamp}`,
-        x: centre.x / move.path.length,
-        y: centre.y / move.path.length,
-        points: getWordWaveArcadeScore(move.word.length),
-        wordLength: move.word.length,
-        bonusSeconds,
-      },
-    ]);
     setHiddenTileIds(
       new Set(move.path.map(position => board[position.row][position.col].id)),
     );
@@ -1105,10 +1082,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
 
   const handleBurstDone = useCallback((key: string) => {
     setRevealBursts(prev => prev.filter(burst => burst.key !== key));
-  }, []);
-
-  const handlePopupDone = useCallback((key: string) => {
-    setScorePopups(prev => prev.filter(popup => popup.key !== key));
   }, []);
 
   const highlightMove = (path: WordWavePosition[]) => {
@@ -1256,15 +1229,6 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
                   item={burst}
                   cellSize={cellSize}
                   onDone={handleBurstDone}
-                />
-              ))}
-              {scorePopups.map(popup => (
-                <WordWaveScorePopup
-                  key={popup.key}
-                  item={popup}
-                  cellSize={cellSize}
-                  boardWidth={boardSize}
-                  onDone={handlePopupDone}
                 />
               ))}
             </View>
