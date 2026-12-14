@@ -6,24 +6,33 @@ import {create} from 'zustand';
 
 import {PlaySoundOptions, playSound, SfxHandle} from '~/utils/soundShim';
 
-// Sound and vibration on/off, persisted (same pattern as Yaniv's stores).
+// Sound, music and vibration on/off, persisted (same pattern as Yaniv's
+// stores). Music has its own switch, separate from sound effects.
 
 const SOUND_KEY = '@sounds';
+const MUSIC_KEY = '@music';
 const VIBRATION_KEY = '@vibration';
 
 interface SettingsState {
   isSoundEnabled: boolean;
+  isMusicEnabled: boolean;
   isVibrationEnabled: boolean;
   setIsSoundEnabled: (enabled: boolean) => Promise<void>;
+  setIsMusicEnabled: (enabled: boolean) => Promise<void>;
   setIsVibrationEnabled: (enabled: boolean) => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>(set => ({
   isSoundEnabled: true,
+  isMusicEnabled: true,
   isVibrationEnabled: true,
   setIsSoundEnabled: async enabled => {
     set({isSoundEnabled: enabled});
     await AsyncStorage.setItem(SOUND_KEY, JSON.stringify(enabled));
+  },
+  setIsMusicEnabled: async enabled => {
+    set({isMusicEnabled: enabled});
+    await AsyncStorage.setItem(MUSIC_KEY, JSON.stringify(enabled));
   },
   setIsVibrationEnabled: async enabled => {
     set({isVibrationEnabled: enabled});
@@ -31,16 +40,21 @@ export const useSettingsStore = create<SettingsState>(set => ({
   },
 }));
 
-AsyncStorage.multiGet([SOUND_KEY, VIBRATION_KEY]).then(([sound, vibration]) => {
-  const next: Partial<SettingsState> = {};
-  if (sound[1] !== null) {
-    next.isSoundEnabled = JSON.parse(sound[1]);
-  }
-  if (vibration[1] !== null) {
-    next.isVibrationEnabled = JSON.parse(vibration[1]);
-  }
-  useSettingsStore.setState(next);
-});
+AsyncStorage.multiGet([SOUND_KEY, MUSIC_KEY, VIBRATION_KEY]).then(
+  ([sound, music, vibration]) => {
+    const next: Partial<SettingsState> = {};
+    if (sound[1] !== null) {
+      next.isSoundEnabled = JSON.parse(sound[1]);
+    }
+    if (music[1] !== null) {
+      next.isMusicEnabled = JSON.parse(music[1]);
+    }
+    if (vibration[1] !== null) {
+      next.isVibrationEnabled = JSON.parse(vibration[1]);
+    }
+    useSettingsStore.setState(next);
+  },
+);
 
 // Fire-and-forget SFX, gated by the sound setting.
 export const playOnce = (

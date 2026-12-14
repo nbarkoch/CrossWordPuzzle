@@ -9,7 +9,11 @@ import Animated, {
   ZoomIn,
 } from 'react-native-reanimated';
 
-import {SoundIcon, VibrationIcon} from '~/components/decorations/settingsIcons';
+import {
+  MusicIcon,
+  SoundIcon,
+  VibrationIcon,
+} from '~/components/decorations/settingsIcons';
 import {BUBBLE_GOOD_SOUND} from '~/sounds';
 import {
   playOnce,
@@ -18,7 +22,7 @@ import {
 } from '~/store/settingsStore';
 
 /*
- * Sound and vibration toggles, in the same look as the Word Wave scoreboard:
+ * Sound, music and vibration toggles, in the same look as the Word Wave scoreboard:
  * a glowing gradient rim around a deep purple card, frosted rows, and
  * toggles that light up cyan when on. Turning one on gives a quick sample.
  */
@@ -100,8 +104,10 @@ type SettingsDialogProps = {
 const SettingsDialog: React.FC<SettingsDialogProps> = ({visible, onClose}) => {
   const {
     isSoundEnabled,
+    isMusicEnabled,
     isVibrationEnabled,
     setIsSoundEnabled,
+    setIsMusicEnabled,
     setIsVibrationEnabled,
   } = useSettingsStore();
 
@@ -148,6 +154,12 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({visible, onClose}) => {
                     title="Sound"
                     enabled={isSoundEnabled}
                     onPress={toggleSound}
+                  />
+                  <SettingRow
+                    icon={<MusicIcon size={22} />}
+                    title="Music"
+                    enabled={isMusicEnabled}
+                    onPress={() => setIsMusicEnabled(!isMusicEnabled)}
                   />
                   <SettingRow
                     icon={<VibrationIcon size={22} />}

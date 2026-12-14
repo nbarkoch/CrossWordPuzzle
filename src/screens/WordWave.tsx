@@ -73,10 +73,15 @@ import {useContentWidth} from '~/utils/safeLayout';
 import {trackWordWaveEnd} from '~/utils/analytics';
 import {
   playOnce,
+  useSettingsStore,
   vibrateConfirm,
   vibrateHeavyClick,
 } from '~/store/settingsStore';
 import SettingsDialog from '~/components/dialogs/SettingsDialog';
+import {
+  setWordWaveMusicPlaying,
+  stopWordWaveMusic,
+} from '~/utils/wordWaveMusic';
 import {
   BUBBLE_GOOD_SOUND,
   BUBBLE_MISS_SOUND,
@@ -643,6 +648,19 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
       vibrateHeavyClick();
     }
   }, [runState]);
+
+  // Background music starts with the run (after "Go"), pauses while the
+  // settings dialog holds the game, and stops when the run ends, restarts or
+  // the screen closes. Backgrounding mutes it through the app-level volume.
+  const isMusicEnabled = useSettingsStore(state => state.isMusicEnabled);
+  useEffect(() => {
+    if (runState !== 'playing') {
+      stopWordWaveMusic();
+      return;
+    }
+    setWordWaveMusicPlaying(isMusicEnabled && !isSettingsOpen);
+  }, [runState, isMusicEnabled, isSettingsOpen]);
+  useEffect(() => stopWordWaveMusic, []);
 
   // Voice each countdown step as it appears. Waits for the board, the same as
   // the countdown itself, so "Ready" isn't heard behind the loading spinner.
