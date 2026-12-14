@@ -57,6 +57,7 @@ import {
   getWordWaveMoveScore,
   getWordWaveSelectionPath,
   getWordWaveTimeBonus,
+  isInsideBoard,
   pathContainsPosition,
   WORD_WAVE_MAX_BONUS_SECONDS_PER_WAVE,
   WORD_WAVE_SIZE,
@@ -427,6 +428,8 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   );
   const selectionRef = useRef<WordWavePosition[]>([]);
   const startPositionRef = useRef<WordWavePosition | null>(null);
+  // Board's top-left on the page, taken when the finger lands on it.
+  const boardOriginRef = useRef({x: 0, y: 0});
   const newTileSpawnPositionsRef = useRef<Map<string, WordWaveTileSpawnState>>(
     new Map(),
   );
@@ -1025,13 +1028,10 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
   };
 
   const getPositionFromTouch = (event: GestureResponderEvent) => {
-    const {locationX, locationY} = event.nativeEvent;
-    const row = Math.floor(locationY / cellSize);
-    const col = Math.floor(locationX / cellSize);
-
-    if (row < 0 || row >= WORD_WAVE_SIZE || col < 0 || col >= WORD_WAVE_SIZE) {
-      return null;
-    }
+    // Not locationX/Y: on Android they follow the view under the finger.
+    const {pageX, pageY} = event.nativeEvent;
+    const row = Math.floor((pageY - boardOriginRef.current.y) / cellSize);
+    const col = Math.floor((pageX - boardOriginRef.current.x) / cellSize);
 
     return {row, col};
   };
@@ -1044,7 +1044,7 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
     const position = getPositionFromTouch(event);
     const startPosition = startPositionRef.current;
 
-    if (!position || !startPosition) {
+    if (!startPosition) {
       return;
     }
 
@@ -1202,7 +1202,13 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
             </View>
             {/* Only the playable rows take touches; the sunk rows sit below. */}
             <View
-              onStartShouldSetResponder={() => {
+              onStartShouldSetResponder={event => {
+                const {pageX, pageY, locationX, locationY} = event.nativeEvent;
+                boardOriginRef.current = {
+                  x: pageX - locationX,
+                  y: pageY - locationY,
+                };
+
                 if (
                   isResolvingRef.current ||
                   isReshufflingRef.current ||
@@ -1229,7 +1235,9 @@ const WordWave: React.FC<WordWaveProps> = ({navigation}) => {
                   return;
                 }
 
-                const position = getPositionFromTouch(event);
+                // A word starts only on the board.
+                const touched = getPositionFromTouch(event);
+                const position = isInsideBoard(touched) ? touched : null;
 
                 isDraggingRef.current = Boolean(position);
                 startPositionRef.current = position;

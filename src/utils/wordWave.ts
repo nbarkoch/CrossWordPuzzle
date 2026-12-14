@@ -411,7 +411,7 @@ const calculateDirection = (
   return {dx: 1, dy: 1};
 };
 
-const isInsideBoard = ({row, col}: WordWavePosition) =>
+export const isInsideBoard = ({row, col}: WordWavePosition) =>
   row >= 0 && row < WORD_WAVE_SIZE && col >= 0 && col < WORD_WAVE_SIZE;
 
 const maxStepsForDirection = (
@@ -435,13 +435,27 @@ const maxStepsForDirection = (
   return Math.min(Math.abs(maxStepsX), Math.abs(maxStepsY));
 };
 
+// An edge the start already sits on can't be crossed: slide along it instead.
+const slideAlongEdge = (from: number, to: number) => {
+  const last = WORD_WAVE_SIZE - 1;
+
+  return (from === 0 && to < 0) || (from === last && to > last) ? from : to;
+};
+
+// The finger may be off the board: it still aims the path, which stops at the
+// edge.
 export const getWordWaveSelectionPath = (
   start: WordWavePosition,
-  end: WordWavePosition,
+  finger: WordWavePosition,
 ) => {
-  if (!isInsideBoard(start) || !isInsideBoard(end)) {
+  if (!isInsideBoard(start)) {
     return [];
   }
+
+  const end = {
+    row: slideAlongEdge(start.row, finger.row),
+    col: slideAlongEdge(start.col, finger.col),
+  };
 
   if (positionsEqual(start, end)) {
     return [start];
